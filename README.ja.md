@@ -6,8 +6,9 @@ Hagistack は、**Ubuntu Server 26.04 LTS**、**Rocky Linux 10.3**、または�
 **OpenStack 2026.1（Gazpacho）** を導入するインストーラです。ディストリビューションごとに、
 素の Bash で書いたスクリプトが 1 本あります。
 
-**Rocky Linux 10.2 のユーザーガイド：** [hagistack.fulltrust.co.jp](https://hagistack.fulltrust.co.jp/ja/)
-（日本語・英語。インストール、Horizon、最初の VM、Compute ノードの追加、OpenStack CLI）
+**ユーザーガイド：** [hagistack.fulltrust.co.jp](https://hagistack.fulltrust.co.jp/ja/)
+（日本語・英語。Rocky Linux 10.3 のインストール、10.2 からのアップグレード、Horizon、最初の VM、
+Compute ノードの追加、OpenStack CLI。前の正式版 10.2 のページもあります）
 
 ## Hagistack とは
 

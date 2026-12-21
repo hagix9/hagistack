@@ -5,9 +5,10 @@ English | [日本語](README.ja.md)
 Hagistack installs **OpenStack 2026.1 (Gazpacho)** on **Ubuntu Server 26.04 LTS** or
 **Rocky Linux 10.3** / **Rocky Linux 10.2 (preserved previous release)** with one plain-Bash script per distribution.
 
-**User guide for Rocky Linux 10.2:** [hagistack.fulltrust.co.jp](https://hagistack.fulltrust.co.jp/en/)
-(English and Japanese: installation, Horizon, a first VM, adding a compute node,
-the OpenStack CLI).
+**User guide:** [hagistack.fulltrust.co.jp](https://hagistack.fulltrust.co.jp/en/)
+(English and Japanese, for Rocky Linux 10.3: installation, the upgrade from 10.2,
+Horizon, a first VM, adding a compute node, the OpenStack CLI; the previous 10.2
+release has its own page there).
 
 ## What is Hagistack?
 
