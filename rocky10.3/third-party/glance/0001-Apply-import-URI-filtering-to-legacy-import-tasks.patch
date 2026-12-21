@@ -1,0 +1,458 @@
+From e10796a67f768bce29e356abe3b8c756e96f3a57 Mon Sep 17 00:00:00 2001
+From: Abhishek Kekane <akekane@redhat.com>
+Date: Tue, 12 May 2026 06:53:53 +0000
+Subject: [PATCH 1/6] Apply import URI filtering to legacy import tasks
+
+Legacy type=import tasks only ran validate_location_uri, so
+import_from could skip the same host/port/path checks used for
+modern image import. Route import_from through a small helper that
+reuses validate_location_uri then validate_import_uri, and
+reject bad URIs early when creating import tasks.
+
+Closes-Bug: #2152110
+Assisted-By: Cursor (claude-4.5-sonnet) for tests
+Change-Id: I6fbb8a91a49e3df6fa9bb185f7fcd8b1816ad74e
+Signed-off-by: Abhishek Kekane <akekane@redhat.com>
+Depends-On: I8b227dedab0a954c940ebd0f4f6a208b14e0ffaf
+(cherry picked from commit 42056e1b10abf01f458595487d66f83fbfa99db6)
+(cherry picked from commit 8d5c791e58ca51ed345c689566d43b563aff89a3)
+---
+ glance/api/v2/tasks.py                        | 12 +++
+ glance/async_/taskflow_executor.py            |  2 +-
+ glance/common/scripts/image_import/main.py    |  3 +-
+ glance/common/scripts/utils.py                | 11 +++
+ .../flows/plugins/test_image_conversion.py    |  2 +-
+ .../plugins/test_inject_image_metadata.py     |  2 +-
+ .../tests/unit/async_/flows/test_convert.py   |  2 +-
+ glance/tests/unit/async_/flows/test_import.py |  2 +-
+ .../unit/async_/flows/test_introspect.py      |  2 +-
+ glance/tests/unit/async_/test_async.py        |  2 +-
+ .../unit/async_/test_taskflow_executor.py     | 10 ++-
+ .../unit/common/scripts/test_scripts_utils.py | 20 +++++
+ glance/tests/unit/v2/test_tasks_resource.py   | 75 +++++++++++++------
+ .../notes/bug-2152110-8c4e91a2b3d0567f.yaml   | 29 +++++++
+ 14 files changed, 141 insertions(+), 33 deletions(-)
+ create mode 100644 releasenotes/notes/bug-2152110-8c4e91a2b3d0567f.yaml
+
+diff --git a/glance/api/v2/tasks.py b/glance/api/v2/tasks.py
+index f7be4a0d..d73090c0 100644
+--- a/glance/api/v2/tasks.py
++++ b/glance/api/v2/tasks.py
+@@ -16,6 +16,7 @@
+ 
+ import copy
+ import http.client as http
++import urllib.error
+ import urllib.parse as urlparse
+ 
+ import debtcollector
+@@ -30,6 +31,7 @@ from glance.api import common
+ from glance.api import policy
+ from glance.api.v2 import policy as api_policy
+ from glance.common import exception
++from glance.common.scripts import utils as script_utils
+ from glance.common import timeutils
+ from glance.common import wsgi
+ import glance.db
+@@ -73,6 +75,10 @@ class TasksController(object):
+         executor_factory = self.gateway.get_task_executor_factory(ctxt)
+         task_repo = self.gateway.get_task_repo(ctxt)
+         try:
++            if task.get('type') == 'import':
++                task_input = task.get('input') or {}
++                script_utils.validate_legacy_import_from_uri(
++                    task_input.get('import_from'))
+             new_task = task_factory.new_task(
+                 task_type=task['type'],
+                 owner=ctxt.owner,
+@@ -89,6 +95,12 @@ class TasksController(object):
+                    % {'reason': e})
+             LOG.warning(msg)
+             raise webob.exc.HTTPForbidden(explanation=e.msg)
++        except exception.BadStoreUri as e:
++            raise webob.exc.HTTPBadRequest(explanation=e.msg)
++        except exception.Invalid as e:
++            raise webob.exc.HTTPBadRequest(explanation=e.msg)
++        except urllib.error.URLError as e:
++            raise webob.exc.HTTPBadRequest(explanation=str(e.reason))
+         return new_task
+ 
+     @debtcollector.removals.remove(message=_DEPRECATION_MESSAGE)
+diff --git a/glance/async_/taskflow_executor.py b/glance/async_/taskflow_executor.py
+index 3c76aeb1..41a263ab 100644
+--- a/glance/async_/taskflow_executor.py
++++ b/glance/async_/taskflow_executor.py
+@@ -124,7 +124,7 @@ class TaskExecutor(glance.async_.TaskExecutor):
+                 kwds['admin_repo'] = self.admin_repo
+ 
+             if task.type == "import":
+-                uri = script_utils.validate_location_uri(
++                uri = script_utils.validate_legacy_import_from_uri(
+                     task_input.get('import_from'))
+                 kwds['uri'] = uri
+             if task.type == 'api_image_import':
+diff --git a/glance/common/scripts/image_import/main.py b/glance/common/scripts/image_import/main.py
+index 23e18713..32a9cc61 100644
+--- a/glance/common/scripts/image_import/main.py
++++ b/glance/common/scripts/image_import/main.py
+@@ -52,7 +52,8 @@ def _execute(t_id, task_repo, image_repo, image_factory):
+     try:
+         task_input = script_utils.unpack_task_input(task)
+ 
+-        uri = script_utils.validate_location_uri(task_input.get('import_from'))
++        uri = script_utils.validate_legacy_import_from_uri(
++            task_input.get('import_from'))
+         image_id = import_image(image_repo, image_factory, task_input, t_id,
+                                 uri)
+ 
+diff --git a/glance/common/scripts/utils.py b/glance/common/scripts/utils.py
+index cbd7f773..81f24fd1 100644
+--- a/glance/common/scripts/utils.py
++++ b/glance/common/scripts/utils.py
+@@ -18,6 +18,7 @@ __all__ = [
+     'unpack_task_input',
+     'set_base_image_properties',
+     'validate_location_uri',
++    'validate_legacy_import_from_uri',
+     'get_image_data_iter',
+     'SafeRedirectHandler',
+ ]
+@@ -129,6 +130,16 @@ def validate_location_uri(location):
+         raise urllib.error.URLError(msg)
+ 
+ 
++def validate_legacy_import_from_uri(location):
++    """Validate legacy ``import_from`` URI (scheme + import filter)."""
++    uri = validate_location_uri(location)
++    if not common_utils.validate_import_uri(uri):
++        msg = (_("URI for legacy import task does not pass filtering: %s") %
++               uri)
++        raise exception.Invalid(msg)
++    return uri
++
++
+ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+     """HTTP redirect handler that validates redirect destinations."""
+     def redirect_request(self, req, fp, code, msg, headers, newurl):
+diff --git a/glance/tests/unit/async_/flows/plugins/test_image_conversion.py b/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
+index 29b393f6..abe43950 100644
+--- a/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
++++ b/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
+@@ -70,7 +70,7 @@ class TestConvertImageTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://cloud.foo/image.raw",
++            "import_from": "http://198.51.100.1/image.raw",
+             "import_from_format": "raw",
+             "image_properties": {'disk_format': 'raw',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py b/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
+index 92a18a5e..c62025b9 100644
+--- a/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
++++ b/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
+@@ -65,7 +65,7 @@ class TestInjectImageMetadataTask(test_utils.BaseTestCase):
+         self.img_repo.get.return_value = self.image
+ 
+         task_input = {
+-            "import_from": "http://cloud.foo/image.qcow2",
++            "import_from": "http://198.51.100.1/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_convert.py b/glance/tests/unit/async_/flows/test_convert.py
+index 976dc60b..e12c4fe4 100644
+--- a/glance/tests/unit/async_/flows/test_convert.py
++++ b/glance/tests/unit/async_/flows/test_convert.py
+@@ -56,7 +56,7 @@ class TestImportTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://cloud.foo/image.raw",
++            "import_from": "http://198.51.100.1/image.raw",
+             "import_from_format": "raw",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_import.py b/glance/tests/unit/async_/flows/test_import.py
+index c1a1e0c4..59c34fc1 100644
+--- a/glance/tests/unit/async_/flows/test_import.py
++++ b/glance/tests/unit/async_/flows/test_import.py
+@@ -77,7 +77,7 @@ class TestImportTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://cloud.foo/image.qcow2",
++            "import_from": "http://198.51.100.1/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_introspect.py b/glance/tests/unit/async_/flows/test_introspect.py
+index f7c65423..b2f68dd2 100644
+--- a/glance/tests/unit/async_/flows/test_introspect.py
++++ b/glance/tests/unit/async_/flows/test_introspect.py
+@@ -37,7 +37,7 @@ class TestImportTask(test_utils.BaseTestCase):
+         super(TestImportTask, self).setUp()
+         self.task_factory = domain.TaskFactory()
+         task_input = {
+-            "import_from": "http://cloud.foo/image.qcow2",
++            "import_from": "http://198.51.100.1/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": mock.sentinel.image_properties
+         }
+diff --git a/glance/tests/unit/async_/test_async.py b/glance/tests/unit/async_/test_async.py
+index 7fe671a7..4a205598 100644
+--- a/glance/tests/unit/async_/test_async.py
++++ b/glance/tests/unit/async_/test_async.py
+@@ -132,7 +132,7 @@ class TestImportTaskFlow(test_utils.BaseTestCase):
+         import_req = {
+             'method': {
+                 'name': 'web-download',
+-                'uri': 'http://cloud.foo/image.qcow2'
++                'uri': 'http://198.51.100.1/image.qcow2'
+             }
+         }
+ 
+diff --git a/glance/tests/unit/async_/test_taskflow_executor.py b/glance/tests/unit/async_/test_taskflow_executor.py
+index 114fd748..b302491a 100644
+--- a/glance/tests/unit/async_/test_taskflow_executor.py
++++ b/glance/tests/unit/async_/test_taskflow_executor.py
+@@ -55,7 +55,7 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+         self.image_factory = mock.Mock()
+ 
+         task_input = {
+-            "import_from": "http://cloud.foo/image.qcow2",
++            "import_from": "http://198.51.100.1/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+@@ -79,6 +79,12 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+             self.image_repo,
+             self.image_factory)
+ 
++        self._addrinfo_patcher = mock.patch(
++            'glance.common.utils.socket.getaddrinfo',
++            return_value=[(None, None, None, None, ('203.0.113.1', 80))])
++        self._addrinfo_patcher.start()
++        self.addCleanup(self._addrinfo_patcher.stop)
++
+     def test_fetch_an_executor_parallel(self):
+         self.config(engine_mode='parallel', group='taskflow_executor')
+         pool = self.executor._fetch_an_executor()
+@@ -142,7 +148,7 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+                          'image_factory': self.image_factory,
+                          'backend': None,
+                          'admin_repo': admin_repo,
+-                         'uri': 'http://cloud.foo/image.qcow2'})
++                         'uri': 'http://198.51.100.1/image.qcow2'})
+ 
+     @mock.patch('stevedore.driver.DriverManager')
+     @mock.patch.object(taskflow_executor, 'LOG')
+diff --git a/glance/tests/unit/common/scripts/test_scripts_utils.py b/glance/tests/unit/common/scripts/test_scripts_utils.py
+index d18d3bed..922d4a2f 100644
+--- a/glance/tests/unit/common/scripts/test_scripts_utils.py
++++ b/glance/tests/unit/common/scripts/test_scripts_utils.py
+@@ -153,6 +153,26 @@ class TestScriptsUtils(test_utils.BaseTestCase):
+         self.assertRaises(urllib.error.URLError,
+                           script_utils.validate_location_uri, location)
+ 
++    @mock.patch('glance.common.utils.socket.getaddrinfo')
++    def test_validate_legacy_import_from_uri_ok(self, mock_getaddrinfo):
++        mock_getaddrinfo.return_value = [
++            (None, None, None, None, ('203.0.113.1', 80))]
++        uri = 'http://example.com/img'
++        self.assertEqual(
++            uri, script_utils.validate_legacy_import_from_uri(uri))
++
++    @mock.patch('glance.common.utils.socket.getaddrinfo')
++    def test_validate_legacy_import_from_uri_filtered(self, mock_getaddrinfo):
++        mock_getaddrinfo.return_value = [
++            (None, None, None, None, ('127.0.0.1', 80))]
++        self.config(disallowed_hosts=['127.0.0.1'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[80],
++                    group='import_filtering_opts')
++        self.assertRaises(exception.Invalid,
++                          script_utils.validate_legacy_import_from_uri,
++                          'http://127.0.0.1:80/x')
++
+ 
+ class TestCallbackIterator(test_utils.BaseTestCase):
+     def test_iterator_iterates(self):
+diff --git a/glance/tests/unit/v2/test_tasks_resource.py b/glance/tests/unit/v2/test_tasks_resource.py
+index 9961b52f..4a4c10ae 100644
+--- a/glance/tests/unit/v2/test_tasks_resource.py
++++ b/glance/tests/unit/v2/test_tasks_resource.py
+@@ -297,18 +297,22 @@ class TestTasksController(test_utils.BaseTestCase):
+         self.assertRaises(webob.exc.HTTPNotFound,
+                           self.controller.get, request, UUID4)
+ 
++    @mock.patch('glance.common.utils.socket.getaddrinfo')
+     @mock.patch('glance.api.common.get_thread_pool')
+     @mock.patch.object(glance.gateway.Gateway, 'get_task_factory')
+     @mock.patch.object(glance.gateway.Gateway, 'get_task_executor_factory')
+     @mock.patch.object(glance.gateway.Gateway, 'get_task_repo')
+     def test_create(self, mock_get_task_repo, mock_get_task_executor_factory,
+-                    mock_get_task_factory, mock_get_thread_pool):
++                    mock_get_task_factory, mock_get_thread_pool,
++                    mock_getaddrinfo):
++        mock_getaddrinfo.return_value = [
++            (None, None, None, None, ('203.0.113.1', 80))]
+         # setup
+         request = unit_test_utils.get_fake_request()
+         task = {
+             "type": "import",
+             "input": {
+-                "import_from": "swift://cloud.foo/myaccount/mycontainer/path",
++                "import_from": "http://example.com/myaccount/mycontainer/path",
+                 "import_from_format": "qcow2",
+                 "image_properties": {}
+             }
+@@ -345,8 +349,8 @@ class TestTasksController(test_utils.BaseTestCase):
+             get_task_executor_factory.new_task_executor.return_value)
+ 
+     @mock.patch('glance.common.scripts.utils.get_image_data_iter')
+-    @mock.patch('glance.common.scripts.utils.validate_location_uri')
+-    def test_create_with_live_time(self, mock_validate_location_uri,
++    @mock.patch('glance.common.scripts.utils.validate_legacy_import_from_uri')
++    def test_create_with_live_time(self, mock_validate_legacy_import_from_uri,
+                                    mock_get_image_data_iter):
+         self.skipTest("Something wrong, this test touches registry")
+         request = unit_test_utils.get_fake_request()
+@@ -387,10 +391,6 @@ class TestTasksController(test_utils.BaseTestCase):
+             "file:///path",
+             "cinder://volume-id"
+         ]
+-        executor_factory = self.gateway.get_task_executor_factory(
+-            request.context)
+-        task_repo = self.gateway.get_task_repo(request.context)
+-
+         for import_from in wrong_import_from:
+             task = {
+                 "type": "import",
+@@ -404,12 +404,8 @@ class TestTasksController(test_utils.BaseTestCase):
+                     }
+                 }
+             }
+-            new_task = self.controller.create(request, task=task)
+-            task_executor = executor_factory.new_task_executor(request.context)
+-            task_executor.begin_processing(new_task.task_id)
+-            final_task = task_repo.get(new_task.task_id)
+-
+-            self.assertEqual('failure', final_task.status)
++            exc = self.assertRaises(webob.exc.HTTPBadRequest,
++                                    self.controller.create, request, task=task)
+             if import_from.startswith("file:///"):
+                 msg = ("File based imports are not allowed. Please use a "
+                        "non-local source of image data.")
+@@ -418,7 +414,33 @@ class TestTasksController(test_utils.BaseTestCase):
+                 msg = ("The given uri is not valid. Please specify a "
+                        "valid uri from the following list of supported uri "
+                        "%(supported)s") % {'supported': supported}
+-            self.assertEqual(msg, final_task.message)
++            self.assertEqual(msg, exc.explanation)
++
++    @mock.patch('glance.common.utils.socket.getaddrinfo')
++    def test_create_legacy_import_rejects_filtered_http_uri(
++            self, mock_getaddrinfo):
++        mock_getaddrinfo.return_value = [
++            (None, None, None, None, ('127.0.0.1', 80))]
++        self.config(disallowed_hosts=['127.0.0.1'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[80],
++                    group='import_filtering_opts')
++        request = unit_test_utils.get_fake_request()
++        task = {
++            "type": "import",
++            "input": {
++                "import_from": "http://127.0.0.1:80/internal",
++                "import_from_format": "qcow2",
++                "image_properties": {
++                    "disk_format": "qcow2",
++                    "container_format": "bare",
++                    "name": "test-task"
++                }
++            }
++        }
++        exc = self.assertRaises(webob.exc.HTTPBadRequest,
++                                self.controller.create, request, task=task)
++        self.assertIn('does not pass filtering', exc.explanation)
+ 
+     def test_create_with_properties_missed(self):
+         request = unit_test_utils.get_fake_request()
+@@ -426,14 +448,17 @@ class TestTasksController(test_utils.BaseTestCase):
+             request.context)
+         task_repo = self.gateway.get_task_repo(request.context)
+ 
+-        task = {
+-            "type": "import",
+-            "input": {
+-                "import_from": "swift://cloud.foo/myaccount/mycontainer/path",
+-                "import_from_format": "qcow2",
++        with mock.patch('glance.common.utils.socket.getaddrinfo',
++                        return_value=[(None, None, None, None,
++                                       ('203.0.113.1', 80))]):
++            task = {
++                "type": "import",
++                "input": {
++                    "import_from": "http://example.com/myaccount/path",
++                    "import_from_format": "qcow2",
++                }
+             }
+-        }
+-        new_task = self.controller.create(request, task=task)
++            new_task = self.controller.create(request, task=task)
+         task_executor = executor_factory.new_task_executor(request.context)
+         task_executor.begin_processing(new_task.task_id)
+         final_task = task_repo.get(new_task.task_id)
+@@ -442,8 +467,12 @@ class TestTasksController(test_utils.BaseTestCase):
+         msg = "Input does not contain 'image_properties' field"
+         self.assertEqual(msg, final_task.message)
+ 
++    @mock.patch('glance.common.utils.socket.getaddrinfo')
+     @mock.patch.object(glance.gateway.Gateway, 'get_task_factory')
+-    def test_notifications_on_create(self, mock_get_task_factory):
++    def test_notifications_on_create(self, mock_get_task_factory,
++                                     mock_getaddrinfo):
++        mock_getaddrinfo.return_value = [
++            (None, None, None, None, ('203.0.113.1', 80))]
+         request = unit_test_utils.get_fake_request()
+ 
+         new_task = mock.MagicMock(type='import')
+diff --git a/releasenotes/notes/bug-2152110-8c4e91a2b3d0567f.yaml b/releasenotes/notes/bug-2152110-8c4e91a2b3d0567f.yaml
+new file mode 100644
+index 00000000..5434db62
+--- /dev/null
++++ b/releasenotes/notes/bug-2152110-8c4e91a2b3d0567f.yaml
+@@ -0,0 +1,29 @@
++---
++security:
++  - |
++    Fixed insufficient validation of ``import_from`` URIs for legacy
++    ``type=import`` tasks created through the deprecated Task API
++    (``POST /v2/tasks``). Those requests were not held to the same URI
++    rules as modern image import, so Server-Side Request Forgery (SSRF)
++    protections could be weaker on that path.
++
++    Impact:
++
++    - Severity: High (SSRF-style exposure through attacker-controlled
++      ``import_from`` URIs on the legacy import task path)
++    - Affected versions: All versions prior to this fix that still
++      expose the Task API for ``type=import`` tasks
++
++    Mitigation without upgrading (especially for unmaintained
++    releases):
++
++    The Task API has been deprecated for a long time; the simplest
++    mitigation is to block it in your deployment, for example set
++    ``tasks_api_access`` to a check that never matches (such as ``!``
++    in a policy YAML file) so ``/v2/tasks`` is denied for all callers.
++
++fixes:
++  - |
++    `Bug 2152110 <https://bugs.launchpad.net/glance/+bug/2152110>`_:
++    Align legacy ``type=import`` task URI checks with modern image
++    import so ``import_from`` cannot bypass the same restrictions.
+-- 
+2.54.0 (Apple Git-157)
+

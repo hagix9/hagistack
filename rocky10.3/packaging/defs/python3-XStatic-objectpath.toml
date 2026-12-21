@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-objectpath"
+origin = "pypi"
+project = "XStatic-objectpath"
+version = "1.2.1.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-objectpath-1.2.1.0.tar.gz"
+sha256 = "cd1e9f502482afcdd028821148843b07b4065c8dcea8e5cc33abb9ae1cf20b20"
+license = "MIT"
+summary = "ObjectPath 1.2.1.0 (XStatic packaging standard)"
+description = """
+ObjectPath 1.2.1.0 (XStatic packaging standard).
+
+The upstream XStatic-objectpath 1.2.1.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-objectpath.txt", sha256 = "36d0b025e2940c012ccc2e184de4e5e2927014f9439e2d856e8507c106c862bd" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-objectpath"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-objectpath-common"]
+licenses = ["LICENSE-xstatic-objectpath.txt"]

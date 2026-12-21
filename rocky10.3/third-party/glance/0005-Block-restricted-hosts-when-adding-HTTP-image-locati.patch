@@ -1,0 +1,830 @@
+From 654948e441001b68308b25a309c2a74541913d0d Mon Sep 17 00:00:00 2001
+From: Abhishek Kekane <akekane@redhat.com>
+Date: Wed, 22 Jul 2026 07:41:29 +0000
+Subject: [PATCH 5/6] Block restricted hosts when adding HTTP image locations
+
+Apply import_filtering_opts to HTTP(S) locations and validate
+the URI before contacting the backend, so location add cannot
+SSRF glance-api into loopback or link-local targets.
+
+Depends-On: https://review.opendev.org/c/openstack/tempest/+/1003560
+
+Closes-Bug: #2161330
+SecurityImpact
+
+Assisted-By: Cursor (claude-4.5-sonnet)
+Change-Id: Iff9793480ad6da44490afc6c686771bd85908a5a
+Signed-off-by: Abhishek Kekane <akekane@redhat.com>
+Signed-off-by: Brian Rosmaita <rosmaita.fossdev@gmail.com>
+(cherry picked from commit 232b1fb65346b2cca9a7be4456e3a497c2e87875)
+Conflicts:
+  glance/common/store_utils.py
+(cherry picked from commit fa75db8b669d7f9816ab1b1cfb168d9a09007d2f)
+---
+ .../admin/interoperable-image-import.rst      |  6 ++
+ glance/api/v2/images.py                       | 13 ++-
+ glance/common/scripts/utils.py                |  6 +-
+ glance/common/store_utils.py                  | 18 ++++-
+ glance/common/utils.py                        | 52 ++++++------
+ glance/location.py                            |  9 ++-
+ glance/tests/functional/v2/test_images.py     | 71 ++++++++++++++++-
+ .../unit/common/scripts/test_scripts_utils.py |  4 +-
+ glance/tests/unit/common/test_store_utils.py  | 38 +++++++++
+ glance/tests/unit/common/test_utils.py        | 79 ++++++++++---------
+ glance/tests/unit/test_store_location.py      | 11 +++
+ glance/tests/unit/v2/test_images_resource.py  | 28 ++++++-
+ .../notes/bug-2161330-f8a1c3e5b7d90214.yaml   | 23 ++++++
+ 13 files changed, 283 insertions(+), 75 deletions(-)
+ create mode 100644 glance/tests/unit/common/test_store_utils.py
+ create mode 100644 releasenotes/notes/bug-2161330-f8a1c3e5b7d90214.yaml
+
+diff --git a/doc/source/admin/interoperable-image-import.rst b/doc/source/admin/interoperable-image-import.rst
+index 34359124..557b6d3f 100644
+--- a/doc/source/admin/interoperable-image-import.rst
++++ b/doc/source/admin/interoperable-image-import.rst
+@@ -191,6 +191,12 @@ method.
+ You can do this by configuring options in the
+ ``[import_filtering_opts]`` section of the **glance-image-import.conf** file.
+ 
++.. note::
++   The same ``import_filtering_opts`` host filtering also applies to HTTP(S)
++   image locations added via ``POST /v2/images/{image_id}/locations`` or the
++   legacy PATCH locations API. Operators who enable the HTTP store should
++   configure these options for location adds as well as web-download.
++
+ .. note::
+    The **glance-image-import.conf** is an optional file.  (See below for a
+    discussion of the default settings if you don't include this file.)
+diff --git a/glance/api/v2/images.py b/glance/api/v2/images.py
+index 80981594..17c9cbae 100644
+--- a/glance/api/v2/images.py
++++ b/glance/api/v2/images.py
+@@ -456,7 +456,7 @@ class ImagesController(object):
+             ctxt, admin_context=admin_context)
+ 
+         if (import_method == 'web-download' and
+-                not utils.validate_import_uri(uri)):
++                not utils.validate_uri(uri)):
+             LOG.debug("URI for web-download does not pass filtering: %s", uri)
+             msg = (_("URI for web-download does not pass filtering: %s") % uri)
+             raise webob.exc.HTTPBadRequest(explanation=msg)
+@@ -1169,6 +1169,17 @@ class ImagesController(object):
+             if validation_data is not None:
+                 self._validate_hashing_data(validation_data)
+ 
++            # NOTE(abhishekk): Reject restricted HTTP(S) hosts before
++            # spawning the async location_import task (same filter as
++            # web-download).
++            scheme = urlparse.urlparse(url).scheme
++            if scheme in ('http', 'https') and not utils.validate_uri(url):
++                LOG.debug("URI for add location does not pass filtering: %s",
++                          url)
++                msg = (_("URI for add location does not pass filtering: %s")
++                       % url)
++                raise webob.exc.HTTPBadRequest(explanation=msg)
++
+             if 'os_glance_import_task' in image.extra_properties:
+                 # NOTE(pdeore): This will raise exception.Conflict if the
+                 # lock is present and valid, or return if absent or invalid.
+diff --git a/glance/common/scripts/utils.py b/glance/common/scripts/utils.py
+index 3f221955..6891ddcb 100644
+--- a/glance/common/scripts/utils.py
++++ b/glance/common/scripts/utils.py
+@@ -137,7 +137,7 @@ def validate_location_uri(location):
+ def validate_legacy_import_from_uri(location):
+     """Validate legacy ``import_from`` URI (scheme + import filter)."""
+     uri = validate_location_uri(location)
+-    if not common_utils.validate_import_uri(uri):
++    if not common_utils.validate_uri(uri):
+         msg = (_("URI for legacy import task does not pass filtering: %s") %
+                uri)
+         raise exception.Invalid(msg)
+@@ -147,7 +147,7 @@ def validate_legacy_import_from_uri(location):
+ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+     """HTTP redirect handler that validates redirect destinations."""
+     def redirect_request(self, req, fp, code, msg, headers, newurl):
+-        if not common_utils.validate_import_uri(newurl):
++        if not common_utils.validate_uri(newurl):
+             msg = (_("Redirect to disallowed URL: %s") % newurl)
+             raise exception.InvalidRedirect(msg)
+         return super().redirect_request(req, fp, code, msg, headers, newurl)
+@@ -194,7 +194,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+ def _pinned_ip_for_request(req):
+     """Return a pinned destination IP for an external HTTP(S) URI."""
+     try:
+-        return common_utils.get_validated_import_address(req.full_url)
++        return common_utils.get_validated_address(req.full_url)
+     except ValueError as exc:
+         msg = (_("URI does not pass filtering: %s") % req.full_url)
+         LOG.debug("%s (%s)", msg, exc)
+diff --git a/glance/common/store_utils.py b/glance/common/store_utils.py
+index 9c654414..a4ea3a1e 100644
+--- a/glance/common/store_utils.py
++++ b/glance/common/store_utils.py
+@@ -19,6 +19,7 @@ import glance_store as store_api
+ from oslo_config import cfg
+ from oslo_log import log as logging
+ 
++from glance.common import utils as common_utils
+ import glance.db as db_api
+ from glance.i18n import _LE, _LW
+ from glance import scrubber
+@@ -138,6 +139,10 @@ def validate_external_location(uri):
+     see LP bug #942118, 1400966, 'swift+config://' is also
+     absent for security reasons, see LP bug #1334196.
+ 
++    HTTP(S) locations are additionally checked with the same
++    ``import_filtering_opts`` host/port rules used for web-download
++    (see LP bug #2161330).
++
+     :param uri: The URI of external image location.
+     :returns: Whether given URI of external image location are OK.
+     """
+@@ -151,8 +156,17 @@ def validate_external_location(uri):
+     if CONF.enabled_backends:
+         known_schemes = store_api.get_known_schemes_for_multi_store()
+ 
+-    return (scheme in known_schemes and
+-            scheme not in RESTRICTED_URI_SCHEMAS)
++    if (scheme not in known_schemes or
++            scheme in RESTRICTED_URI_SCHEMAS):
++        return False
++
++    # NOTE(abhishekk): Apply import host filtering to HTTP(S) locations so
++    # location add cannot SSRF glance-api into loopback/link-local targets
++    # (or other hosts blocked by import_filtering_opts).
++    if scheme in ('http', 'https'):
++        return common_utils.validate_uri(uri)
++
++    return True
+ 
+ 
+ def _get_store_id_from_uri(uri):
+diff --git a/glance/common/utils.py b/glance/common/utils.py
+index 8db81fd6..8fb62384 100644
+--- a/glance/common/utils.py
++++ b/glance/common/utils.py
+@@ -186,29 +186,32 @@ def normalize_hostname(host):
+     return host
+ 
+ 
+-def default_import_port(scheme):
+-    """Return the default port for an import URI scheme."""
++def default_port(scheme):
++    """Return the default port for an external HTTP(S) URI scheme."""
+     return 443 if scheme == 'https' else 80
+ 
+ 
+-def resolve_pinned_import_address(hostname, port):
+-    """Resolve hostname and return the first import-allowed IP address.
++def resolve_pinned_address(hostname, port):
++    """Resolve hostname and return the first allowed IP address.
+ 
+     Blocks loopback and link-local addresses (including cloud metadata
+     endpoints such as 169.254.169.254) unless the host is listed in
+     allowed_hosts. Private RFC1918 ranges are not blocked so private
+-    clouds can import from internal hosts. IPv4-mapped IPv6 addresses
++    clouds can fetch from internal hosts. IPv4-mapped IPv6 addresses
+     are checked against the embedded IPv4 address. Matching
+     disallowed_hosts IP entries also reject resolved addresses.
+ 
+-    :param hostname: hostname or IP from the import URI
+-    :param port: destination port from the import URI
++    Used for web-download import and other external HTTP(S) fetches that
++    apply ``import_filtering_opts`` (for example HTTP image locations).
++
++    :param hostname: hostname or IP from the external URI
++    :param port: destination port from the external URI
+     :returns: IP address string to connect to
+-    :raises ValueError: if the host cannot be used for import
++    :raises ValueError: if the host cannot be used for an external fetch
+     """
+     normalized_host = normalize_hostname(hostname)
+     if not normalized_host:
+-        raise ValueError('invalid import host: %s' % hostname)
++        raise ValueError('invalid external host: %s' % hostname)
+ 
+     bl_hosts = list(CONF.import_filtering_opts.disallowed_hosts)
+     wl_hosts = CONF.import_filtering_opts.allowed_hosts
+@@ -233,7 +236,7 @@ def resolve_pinned_import_address(hostname, port):
+                 if addr not in addresses:
+                     addresses.append(addr)
+     except (socket.gaierror, ValueError) as exc:
+-        raise ValueError('failed to resolve import host %s: %s' %
++        raise ValueError('failed to resolve external host %s: %s' %
+                          (hostname, exc))
+ 
+     for addr in addresses:
+@@ -262,17 +265,18 @@ def resolve_pinned_import_address(hostname, port):
+         if not blocked:
+             return str(addr)
+ 
+-    raise ValueError('no allowed addresses for import host: %s' % hostname)
++    raise ValueError('no allowed addresses for external host: %s' % hostname)
+ 
+ 
+-def get_validated_import_address(uri):
+-    """Validate an import URI and return a pinned destination IP.
++def get_validated_address(uri):
++    """Validate an external URI and return a pinned destination IP.
+ 
+-    Applies scheme/host/port filtering, resolves DNS, and returns the first
+-    allowed address. Raises ValueError if the URI must not be fetched.
++    Applies ``import_filtering_opts`` scheme/host/port filtering, resolves
++    DNS, and returns the first allowed address. Raises ValueError if the
++    URI must not be fetched.
+     """
+     if not uri:
+-        raise ValueError('empty import URI')
++        raise ValueError('empty external URI')
+ 
+     parsed_uri = urllib.parse.urlparse(uri)
+     scheme = parsed_uri.scheme
+@@ -302,26 +306,26 @@ def get_validated_import_address(uri):
+ 
+     if not scheme or ((wl_schemes and scheme not in wl_schemes) or
+                       parsed_uri.scheme in bl_schemes):
+-        raise ValueError('scheme not allowed for import URI: %s' % uri)
++        raise ValueError('scheme not allowed for external URI: %s' % uri)
+ 
+     normalized_host = normalize_hostname(host)
+     if not normalized_host or (
+             (wl_hosts and normalized_host not in wl_hosts) or
+             normalized_host in bl_hosts):
+-        raise ValueError('host not allowed for import URI: %s' % uri)
++        raise ValueError('host not allowed for external URI: %s' % uri)
+ 
+     if port and ((wl_ports and port not in wl_ports) or
+                  port in bl_ports):
+-        raise ValueError('port not allowed for import URI: %s' % uri)
++        raise ValueError('port not allowed for external URI: %s' % uri)
+ 
+-    resolve_port = port or default_import_port(scheme)
+-    return resolve_pinned_import_address(normalized_host, resolve_port)
++    resolve_port = port or default_port(scheme)
++    return resolve_pinned_address(normalized_host, resolve_port)
+ 
+ 
+-def validate_import_uri(uri):
+-    """Return True if the URI passes image-import filtering."""
++def validate_uri(uri):
++    """Return True if the URI passes ``import_filtering_opts`` filtering."""
+     try:
+-        get_validated_import_address(uri)
++        get_validated_address(uri)
+         return True
+     except ValueError:
+         return False
+diff --git a/glance/location.py b/glance/location.py
+index a61179d3..6af6521e 100644
+--- a/glance/location.py
++++ b/glance/location.py
+@@ -159,6 +159,12 @@ def _check_location_uri(context, store_api, store_utils, uri,
+     :param backend: A backend name for the store
+     """
+ 
++    # NOTE(abhishekk): Validate before contacting the backend so restricted
++    # HTTP(S) URIs never trigger an outbound request (SSRF).
++    if not store_utils.validate_external_location(uri):
++        reason = _('Invalid location')
++        raise exception.BadStoreUri(message=reason)
++
+     try:
+         # NOTE(zhiyan): Some stores return zero when it catch exception
+         if CONF.enabled_backends:
+@@ -168,8 +174,7 @@ def _check_location_uri(context, store_api, store_utils, uri,
+             size_from_backend = store_api.get_size_from_backend(
+                 uri, context=context)
+ 
+-        is_ok = (store_utils.validate_external_location(uri) and
+-                 size_from_backend > 0)
++        is_ok = size_from_backend > 0
+     except (store.UnknownScheme, store.NotFound, store.BadStoreUri):
+         is_ok = False
+     if not is_ok:
+diff --git a/glance/tests/functional/v2/test_images.py b/glance/tests/functional/v2/test_images.py
+index 939e69cf..b57f5c2a 100644
+--- a/glance/tests/functional/v2/test_images.py
++++ b/glance/tests/functional/v2/test_images.py
+@@ -400,6 +400,13 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+             overwrite=True)
+ 
+     def start_server(self):
++        # Location fixtures use 127.0.0.1 with ephemeral ports. Whitelist
++        # those hosts with an empty port list (any port) so SSRF filtering
++        # does not break fixture URLs. Tests that need a tighter filter can
++        # override import_filtering_opts after start_server().
++        self.config(allowed_hosts=['127.0.0.1', 'localhost'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[], group='import_filtering_opts')
+         with mock.patch.object(policy, 'Enforcer') as mock_enf:
+             mock_enf.return_value = self.policy
+             super(TestImagesSingleStore, self).start_server()
+@@ -505,12 +512,13 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+ 
+     def test_web_download_redirect_validation(self):
+         """Test that redirect destinations are validated."""
+-        self.config(allowed_ports=[80], group='import_filtering_opts')
++        self.start_server()
++        # Only allow the redirect hop host; reject loopback redirect target.
+         self.config(allowed_hosts=['localhost'],
+                     group='import_filtering_opts')
+         self.config(disallowed_hosts=['127.0.0.1'],
+                     group='import_filtering_opts')
+-        self.start_server()
++        self.config(allowed_ports=[], group='import_filtering_opts')
+ 
+         # Create an image
+         image_id = self.api_methods.create_and_verify_image(
+@@ -560,6 +568,8 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+     def test_web_download_blocks_restricted_hosts(self):
+         """Test that restricted addresses are rejected at import time."""
+         self.start_server()
++        # Clear the fixture host whitelist so restricted IPs are blocked.
++        self.config(allowed_hosts=[], group='import_filtering_opts')
+ 
+         image_id = self.api_methods.create_and_verify_image(
+             name='ssrf-test', type='kernel',
+@@ -579,10 +589,11 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+ 
+     def test_web_download_ip_normalization(self):
+         """Test that encoded IP addresses are normalized and blocked."""
++        self.start_server()
++        self.config(allowed_hosts=[], group='import_filtering_opts')
+         self.config(allowed_ports=[80], group='import_filtering_opts')
+         self.config(disallowed_hosts=['127.0.0.1'],
+                     group='import_filtering_opts')
+-        self.start_server()
+ 
+         # Create an image
+         image_id = self.api_methods.create_and_verify_image(
+@@ -2373,6 +2384,54 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+         response = self.api_patch(path, data, headers=headers)
+         self.assertEqual(http.BAD_REQUEST, response.status_code, response.text)
+ 
++    def test_add_location_blocks_restricted_http_hosts(self):
++        """HTTP locations targeting loopback/link-local are rejected early."""
++        self.start_server()
++        # Drop fixture whitelist so restricted addresses are blocked.
++        self.config(allowed_hosts=[], group='import_filtering_opts')
++
++        for url in ('http://127.0.0.1:80/secret',
++                    'http://169.254.169.254/latest/meta-data/'):
++            image_id = self.api_methods.create_and_verify_image(
++                'ssrf-location', disk_format='aki', container_format='aki')
++            path = '/v2/images/%s/locations' % image_id
++            headers = self._headers()
++            response = self.api_post(path, headers=headers, json={'url': url})
++            self.assertEqual(http.BAD_REQUEST, response.status_code,
++                             response.text)
++            image = self.api_get('/v2/images/%s' % image_id,
++                                 headers=headers).json
++            self.assertEqual('queued', image['status'])
++            self.assertIsNone(image.get('checksum'))
++            self.assertIsNone(image.get('size'))
++            self.api_methods.delete_image(image_id)
++
++    def test_update_locations_blocks_restricted_http_hosts(self):
++        """Old PATCH locations API also blocks restricted HTTP hosts."""
++        self.config(show_multiple_locations=True)
++        self.start_server()
++        self.config(allowed_hosts=[], group='import_filtering_opts')
++
++        image_id = self.api_methods.create_and_verify_image(
++            'ssrf-patch-location', disk_format='aki', container_format='aki',
++            show_locations=True)
++
++        path = '/v2/images/%s' % image_id
++        media_type = 'application/openstack-images-v2.1-json-patch'
++        headers = self._headers({'content-type': media_type})
++        data = [{
++            'op': 'replace',
++            'path': '/locations',
++            'value': [{
++                'url': 'http://169.254.169.254/latest/meta-data/',
++                'metadata': {}
++            }]
++        }]
++        response = self.api_patch(path, data, headers=headers)
++        self.assertEqual(http.BAD_REQUEST, response.status_code, response.text)
++
++        self.api_methods.delete_image(image_id)
++
+     def test_add_location_with_do_secure_hash_true_negative(self):
+         # Create an image
+         self.start_server()
+@@ -3122,6 +3181,9 @@ class TestImageLocationSelectionStrategy(functional.SynchronousAPIBase):
+         self.config(show_image_direct_url=True)
+         self.config(show_multiple_locations=True)
+         self.config(image_location_quota=10)
++        self.config(allowed_hosts=['127.0.0.1', 'localhost'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[], group='import_filtering_opts')
+ 
+         self.start_server()
+ 
+@@ -3932,6 +3994,9 @@ class TestMultipleBackendsLocationApi(functional.SynchronousAPIBase):
+         self.start_server()
+ 
+     def start_server(self):
++        self.config(allowed_hosts=['127.0.0.1', 'localhost'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[], group='import_filtering_opts')
+         with mock.patch.object(policy, 'Enforcer') as mock_enf:
+             mock_enf.return_value = self.policy
+             super(TestMultipleBackendsLocationApi, self).start_server()
+diff --git a/glance/tests/unit/common/scripts/test_scripts_utils.py b/glance/tests/unit/common/scripts/test_scripts_utils.py
+index f2880ef3..34e4f231 100644
+--- a/glance/tests/unit/common/scripts/test_scripts_utils.py
++++ b/glance/tests/unit/common/scripts/test_scripts_utils.py
+@@ -260,7 +260,7 @@ class TestSafeRedirectHandler(test_utils.BaseTestCase):
+     def setUp(self):
+         super(TestSafeRedirectHandler, self).setUp()
+ 
+-    @mock.patch('glance.common.utils.validate_import_uri')
++    @mock.patch('glance.common.utils.validate_uri')
+     def test_redirect_to_allowed_url(self, mock_validate):
+         """Test redirect to allowed URL is accepted."""
+         mock_validate.return_value = True
+@@ -285,7 +285,7 @@ class TestSafeRedirectHandler(test_utils.BaseTestCase):
+         # Should return a request object (not None)
+         self.assertIsNotNone(result)
+ 
+-    @mock.patch('glance.common.utils.validate_import_uri')
++    @mock.patch('glance.common.utils.validate_uri')
+     def test_redirect_to_disallowed_url(self, mock_validate):
+         """Test redirect to disallowed URL raises error."""
+         mock_validate.return_value = False
+diff --git a/glance/tests/unit/common/test_store_utils.py b/glance/tests/unit/common/test_store_utils.py
+new file mode 100644
+index 00000000..6e20a316
+--- /dev/null
++++ b/glance/tests/unit/common/test_store_utils.py
+@@ -0,0 +1,38 @@
++# Copyright 2026 Red Hat, Inc.
++# All Rights Reserved.
++#
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from glance.common import store_utils
++from glance.tests.unit import base as unit_base
++
++
++class TestValidateExternalLocation(unit_base.StoreClearingUnitTest):
++
++    def test_http_restricted_hosts_rejected(self):
++        self.assertFalse(
++            store_utils.validate_external_location('http://127.0.0.1/x'))
++        self.assertFalse(
++            store_utils.validate_external_location(
++                'http://169.254.169.254/latest/meta-data/'))
++
++    def test_http_restricted_hosts_allowed_when_whitelisted(self):
++        self.config(allowed_hosts=['127.0.0.1'],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[80], group='import_filtering_opts')
++        self.assertTrue(
++            store_utils.validate_external_location('http://127.0.0.1:80/x'))
++
++    def test_file_scheme_still_rejected(self):
++        self.assertFalse(
++            store_utils.validate_external_location('file:///etc/passwd'))
+diff --git a/glance/tests/unit/common/test_utils.py b/glance/tests/unit/common/test_utils.py
+index e9ba51cf..65b7112c 100644
+--- a/glance/tests/unit/common/test_utils.py
++++ b/glance/tests/unit/common/test_utils.py
+@@ -957,45 +957,45 @@ class EvaluateFilterOpTestCase(test_utils.BaseTestCase):
+ class ImportURITestCase(test_utils.BaseTestCase):
+ 
+     @mock.patch("glance.common.utils.socket.getaddrinfo")
+-    def test_validate_import_uri(self, mock_getaddrinfo):
+-        # This avoid internet access in validate_import_uri()
++    def test_validate_uri(self, mock_getaddrinfo):
++        # This avoid internet access in validate_uri()
+         # (ie: DNS resolution of foo.com)
+         mock_getaddrinfo.return_value = [
+             (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+              ('93.184.216.34', 80))
+         ]
+ 
+-        self.assertTrue(utils.validate_import_uri("http://foo.com"))
++        self.assertTrue(utils.validate_uri("http://foo.com"))
+ 
+         self.config(allowed_schemes=['http'],
+                     group='import_filtering_opts')
+         self.config(allowed_hosts=['example.com'],
+                     group='import_filtering_opts')
+-        self.assertTrue(utils.validate_import_uri("http://example.com"))
++        self.assertTrue(utils.validate_uri("http://example.com"))
+ 
+         self.config(allowed_ports=['8080'],
+                     group='import_filtering_opts')
+-        self.assertTrue(utils.validate_import_uri("http://example.com:8080"))
++        self.assertTrue(utils.validate_uri("http://example.com:8080"))
+ 
+     def test_invalid_import_uri(self):
+-        self.assertFalse(utils.validate_import_uri(""))
++        self.assertFalse(utils.validate_uri(""))
+ 
+-        self.assertFalse(utils.validate_import_uri("fake_uri"))
++        self.assertFalse(utils.validate_uri("fake_uri"))
+         self.config(disallowed_schemes=['ftp'],
+                     group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("ftp://example.com"))
++        self.assertFalse(utils.validate_uri("ftp://example.com"))
+ 
+         self.config(disallowed_hosts=['foo.com'],
+                     group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("ftp://foo.com"))
++        self.assertFalse(utils.validate_uri("ftp://foo.com"))
+ 
+         self.config(disallowed_ports=['8484'],
+                     group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("http://localhost:8484"))
++        self.assertFalse(utils.validate_uri("http://localhost:8484"))
+ 
+     @mock.patch("glance.common.utils.socket.getaddrinfo")
+     def test_ignored_filtering_options(self, mock_getaddrinfo):
+-        # This avoid internet access in validate_import_uri()
++        # This avoid internet access in validate_uri()
+         # (ie: DNS resolution of foo.com)
+         mock_getaddrinfo.return_value = [
+             (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+@@ -1008,7 +1008,7 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                         group='import_filtering_opts')
+             self.config(disallowed_schemes=['ftp'],
+                         group='import_filtering_opts')
+-            self.assertTrue(utils.validate_import_uri("ftp://foo.com"))
++            self.assertTrue(utils.validate_uri("ftp://foo.com"))
+             mock_run.assert_called_once()
+         with mock.patch.object(LOG, 'debug') as mock_run:
+             self.config(allowed_schemes=[],
+@@ -1019,7 +1019,7 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                         group='import_filtering_opts')
+             self.config(disallowed_hosts=['foo.com'],
+                         group='import_filtering_opts')
+-            self.assertTrue(utils.validate_import_uri("ftp://foo.com"))
++            self.assertTrue(utils.validate_uri("ftp://foo.com"))
+             mock_run.assert_called_once()
+         with mock.patch.object(LOG, 'debug') as mock_run:
+             self.config(allowed_hosts=[],
+@@ -1030,35 +1030,36 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                         group='import_filtering_opts')
+             self.config(disallowed_ports=[8484],
+                         group='import_filtering_opts')
+-            self.assertTrue(utils.validate_import_uri("ftp://foo.com:8484"))
++            self.assertTrue(utils.validate_uri("ftp://foo.com:8484"))
+             mock_run.assert_called_once()
+ 
+-    def test_validate_import_uri_ip_rejection(self):
++    def test_validate_uri_ip_rejection(self):
+         """Test that encoded IP addresses are rejected (not normalized)."""
+         self.config(allowed_ports=[80], group='import_filtering_opts')
+         # Loopback and link-local addresses are blocked by default
+-        self.assertFalse(utils.validate_import_uri("http://127.0.0.1:80/"))
+-        self.assertFalse(utils.validate_import_uri("http://169.254.169.254/"))
++        self.assertFalse(utils.validate_uri("http://127.0.0.1:80/"))
++        self.assertFalse(
++            utils.validate_uri("http://169.254.169.254/"))
+         # Private RFC1918 addresses are allowed by default
+-        self.assertTrue(utils.validate_import_uri("http://10.0.0.1/"))
+-        self.assertTrue(utils.validate_import_uri("http://192.168.1.1/"))
++        self.assertTrue(utils.validate_uri("http://10.0.0.1/"))
++        self.assertTrue(utils.validate_uri("http://192.168.1.1/"))
+ 
+         # Test that encoded IP (decimal) is rejected
+-        result = utils.validate_import_uri("http://2130706433:80/")
++        result = utils.validate_uri("http://2130706433:80/")
+         self.assertFalse(result)
+ 
+         # Test that shorthand IP addresses are rejected
+-        self.assertFalse(utils.validate_import_uri("http://127.1:80/"))
+-        self.assertFalse(utils.validate_import_uri("http://10.1:80/"))
+-        self.assertFalse(utils.validate_import_uri("http://192.168.1:80/"))
++        self.assertFalse(utils.validate_uri("http://127.1:80/"))
++        self.assertFalse(utils.validate_uri("http://10.1:80/"))
++        self.assertFalse(utils.validate_uri("http://192.168.1:80/"))
+ 
+         # Test with allowed host - loopback may be allowed via whitelist
+         self.config(disallowed_hosts=[],
+                     group='import_filtering_opts')
+         self.config(allowed_hosts=['127.0.0.1'],
+                     group='import_filtering_opts')
+-        self.assertTrue(utils.validate_import_uri("http://127.0.0.1:80/"))
+-        self.assertFalse(utils.validate_import_uri("http://2130706433:80/"))
++        self.assertTrue(utils.validate_uri("http://127.0.0.1:80/"))
++        self.assertFalse(utils.validate_uri("http://2130706433:80/"))
+ 
+     @mock.patch('glance.common.utils.socket.getaddrinfo')
+     def test_normalize_hostname(self, mock_getaddrinfo):
+@@ -1170,7 +1171,7 @@ class ImportURITestCase(test_utils.BaseTestCase):
+         mock_getaddrinfo.assert_called_once_with(
+             "invalid-hostname-12345.", 80)
+ 
+-    def test_validate_import_uri_ipv6_validation(self):
++    def test_validate_uri_ipv6_validation(self):
+         """Test IPv6 addresses are properly validated against blacklist."""
+         # Test that IPv6 localhost is blocked when in blacklist
+         self.config(disallowed_hosts=['::1'],
+@@ -1180,7 +1181,7 @@ class ImportURITestCase(test_utils.BaseTestCase):
+         # IPv6 addresses in URLs are in brackets, but urlparse removes them
+         # So we test with the hostname directly
+         self.assertFalse(
+-            utils.validate_import_uri("http://[::1]:80/"))
++            utils.validate_uri("http://[::1]:80/"))
+ 
+         # Test that IPv6 localhost is blocked by default
+         self.config(disallowed_hosts=[],
+@@ -1189,14 +1190,15 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                     group='import_filtering_opts')
+         self.config(allowed_ports=[80],
+                     group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("http://[::1]:80/"))
++        self.assertFalse(utils.validate_uri("http://[::1]:80/"))
+ 
+         # Test that IPv6 address not in blacklist is allowed when whitelisted
+         self.config(disallowed_hosts=[],
+                     group='import_filtering_opts')
+         self.config(allowed_hosts=['2001:db8::1'],
+                     group='import_filtering_opts')
+-        self.assertTrue(utils.validate_import_uri("http://[2001:db8::1]:80/"))
++        self.assertTrue(
++            utils.validate_uri("http://[2001:db8::1]:80/"))
+ 
+         # Test that IPv6 localhost can be blocked separately from IPv4
+         # This ensures IPv6 addresses are properly normalized and can be
+@@ -1209,25 +1211,27 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                     group='import_filtering_opts')
+         # IPv6 localhost is blocked by default even when only IPv4 is listed
+         # in disallowed_hosts
+-        result = utils.validate_import_uri("http://[::1]:80/")
++        result = utils.validate_uri("http://[::1]:80/")
+         self.assertFalse(result)
+ 
+         # Test that IPv6 can be blacklisted separately
+         self.config(disallowed_hosts=['127.0.0.1', '::1'],
+                     group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("http://[::1]:80/"))
++        self.assertFalse(utils.validate_uri("http://[::1]:80/"))
+ 
+     @mock.patch("glance.common.utils.socket.getaddrinfo")
+-    def test_validate_import_uri_blocks_dns_rebinding(self, mock_getaddrinfo):
++    def test_validate_uri_blocks_dns_rebinding(
++            self, mock_getaddrinfo):
+         """Hostnames resolving to restricted addresses are rejected."""
+         mock_getaddrinfo.return_value = [
+             (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+              ('169.254.169.254', 80))
+         ]
+-        self.assertFalse(utils.validate_import_uri("http://metadata.example/"))
++        self.assertFalse(
++            utils.validate_uri("http://metadata.example/"))
+ 
+     @mock.patch("glance.common.utils.socket.getaddrinfo")
+-    def test_validate_import_uri_blocks_disallowed_resolved_ip(
++    def test_validate_uri_blocks_disallowed_resolved_ip(
+             self, mock_getaddrinfo):
+         """Hostnames resolving to disallowed public IPs are rejected."""
+         mock_getaddrinfo.return_value = [
+@@ -1237,16 +1241,17 @@ class ImportURITestCase(test_utils.BaseTestCase):
+         self.config(disallowed_hosts=['93.184.216.34'],
+                     group='import_filtering_opts')
+         self.config(allowed_ports=[80], group='import_filtering_opts')
+-        self.assertFalse(utils.validate_import_uri("http://blocked.example/"))
++        self.assertFalse(
++            utils.validate_uri("http://blocked.example/"))
+ 
+     @mock.patch("glance.common.utils.socket.getaddrinfo")
+-    def test_resolve_pinned_import_address(self, mock_getaddrinfo):
++    def test_resolve_pinned_address(self, mock_getaddrinfo):
+         """Pinned address comes from validated DNS resolution."""
+         mock_getaddrinfo.return_value = [
+             (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+              ('93.184.216.34', 80))
+         ]
+-        pinned = utils.resolve_pinned_import_address('example.com', 80)
++        pinned = utils.resolve_pinned_address('example.com', 80)
+         self.assertEqual(pinned, '93.184.216.34')
+ 
+ 
+diff --git a/glance/tests/unit/test_store_location.py b/glance/tests/unit/test_store_location.py
+index 40d7ce07..3c03cc36 100644
+--- a/glance/tests/unit/test_store_location.py
++++ b/glance/tests/unit/test_store_location.py
+@@ -82,3 +82,14 @@ class TestStoreLocation(base.StoreClearingUnitTest):
+         locations = glance.location.StoreLocations(image2, [loc1])
+         self.assertRaises(exception.BadStoreUri, locations.insert, 0, loc2)
+         self.assertNotIn(loc2, locations)
++
++    def test_add_http_location_blocks_restricted_hosts(self):
++        """HTTP locations to loopback/link-local are rejected before fetch."""
++        image = TestStoreLocation.FakeImageProxy()
++        locations = glance.location.StoreLocations(image, [])
++        for url in ('http://127.0.0.1/secret',
++                    'http://169.254.169.254/latest/meta-data/'):
++            loc = {'url': url, 'metadata': {}}
++            self.assertRaises(exception.BadStoreUri,
++                              locations.insert, 0, loc)
++            self.assertNotIn(loc, locations)
+diff --git a/glance/tests/unit/v2/test_images_resource.py b/glance/tests/unit/v2/test_images_resource.py
+index d857f01e..ac180ef5 100644
+--- a/glance/tests/unit/v2/test_images_resource.py
++++ b/glance/tests/unit/v2/test_images_resource.py
+@@ -17,7 +17,7 @@ import datetime
+ import hashlib
+ import http.client as http
+ import os
+-import requests
++import socket
+ from unittest import mock
+ import uuid
+ 
+@@ -27,6 +27,7 @@ from oslo_config import cfg
+ from oslo_serialization import jsonutils
+ from oslo_utils import fixture
+ from oslo_utils import timeutils
++import requests
+ import testtools
+ import webob
+ import webob.exc
+@@ -219,6 +220,13 @@ class TestImagesController(base.IsolatedUnitTest):
+         self.controller.gateway.store_utils = self.store_utils
+         self.controller._key_manager = fake_keymgr.fake_api()
+         store.create_stores()
++        # Avoid real DNS for HTTP location URI filtering in controller tests.
++        getaddrinfo = mock.patch(
++            'glance.common.utils.socket.getaddrinfo',
++            return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '',
++                           ('93.184.216.34', 0))])
++        getaddrinfo.start()
++        self.addCleanup(getaddrinfo.stop)
+ 
+     def _create_images(self):
+         self.images = [
+@@ -4017,6 +4025,24 @@ class TestImagesController(base.IsolatedUnitTest):
+                                      user_id=request.context.user_id,
+                                      request_id=request.context.request_id)
+ 
++    def test_add_location_blocks_restricted_http_hosts(self):
++        self.config(default_store='http', group='glance_store')
++        image_id = str(uuid.uuid4())
++        self.images = [
++            _db_fixture(image_id, owner=TENANT1,
++                        name='1',
++                        disk_format='raw',
++                        container_format='bare',
++                        status='queued'),
++        ]
++        self.db.image_create(None, self.images[0])
++        request = unit_test_utils.get_fake_request()
++        for url in ('http://127.0.0.1:80/secret',
++                    'http://169.254.169.254/latest/meta-data/'):
++            self.assertRaises(webob.exc.HTTPBadRequest,
++                              self.controller.add_location,
++                              request, image_id, {'url': url})
++
+     @mock.patch.object(glance.notifier.TaskFactoryProxy, 'new_task')
+     def test_add_location_with_service_role(self, mock_task):
+         # Need to make sure 'http' store is not enabled
+diff --git a/releasenotes/notes/bug-2161330-f8a1c3e5b7d90214.yaml b/releasenotes/notes/bug-2161330-f8a1c3e5b7d90214.yaml
+new file mode 100644
+index 00000000..0f0630ee
+--- /dev/null
++++ b/releasenotes/notes/bug-2161330-f8a1c3e5b7d90214.yaml
+@@ -0,0 +1,23 @@
++---
++security:
++  - |
++    Fixed a Server-Side Request Forgery (SSRF) vulnerability when adding
++    HTTP(S) image locations. Authenticated users could supply location URLs
++    targeting loopback or link-local addresses (for example cloud metadata
++    at ``169.254.169.254``). Glance would fetch those URLs from glance-api
++    during location validation and hashing.
++
++    HTTP(S) locations are now checked with the same
++    ``import_filtering_opts`` host filtering used for web-download. Glance
++    validates the URI before contacting the backend so restricted destinations
++    never trigger an outbound request from the location-add path.
++
++    This applies to ``POST /v2/images/{id}/locations`` and the legacy PATCH
++    locations API when HTTP store is enabled.
++
++fixes:
++  - |
++    `Bug 2161330 <https://bugs.launchpad.net/glance/+bug/2161330>`_:
++    Block restricted destination addresses when adding HTTP(S) image
++    locations to prevent SSRF against local services and cloud metadata
++    endpoints.
+-- 
+2.54.0 (Apple Git-157)
+

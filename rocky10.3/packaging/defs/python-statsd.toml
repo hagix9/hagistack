@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-statsd"
+origin = "pypi"
+project = "statsd"
+version = "3.2.1"
+release = "1"
+epoch = 1
+tarball = "statsd-3.2.1.tar.gz"
+sha256 = "3fa92bf0192af926f7a0d9be031fe3fd0fbaa1992d42cf2f07e68f76ac18288e"
+license = "MIT"
+summary = "StatsD client"
+description = """
+StatsD client.
+
+The upstream statsd 3.2.1 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-statsd"
+kind = "python"
+modules = ["statsd"]
+licenses = ["LICENSE"]

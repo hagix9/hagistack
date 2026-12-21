@@ -1,0 +1,10 @@
+# Pinned upstream OpenPGP keys for the signed RabbitMQ/Erlang runtime RPMs
+# in external-deps.lock (P3-C). Not Hagistack production keys: these are the
+# public keys published by the RabbitMQ project, pinned by primary fingerprint
+# and SHA-256 in this file. Format matches rpm_sigcheck.py approved-key input:
+#   FPR SHA256 KEYFILE
+# Source:
+#   https://github.com/rabbitmq/signing-keys/releases/download/3.0/
+# Verified with gpg --show-keys and rpmkeys during P3-C (see review pack).
+0A9AF2115F4687BD29803A206B73A36E6026DFCA bf3d770e522b9436d9c6bee1b1206cba6800fc64d754b1293471038eb9529138 rabbitmq-release-signing-key.asc
+A16A42516F6A691BC1FF5621E495BB49CC4BBE5B 84df2e5fd80d464c3eb9acd2f751b2f6a723438200915dd50fbf12f08698e4ec cloudsmith.rabbitmq-erlang.E495BB49CC4BBE5B.asc

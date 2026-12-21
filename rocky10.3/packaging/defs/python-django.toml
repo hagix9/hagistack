@@ -1,0 +1,43 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-django"
+origin = "pypi"
+project = "Django"
+version = "5.2.20"
+release = "1"
+epoch = 1
+tarball = "django-5.2.20.tar.gz"
+sha256 = "37a2895b4039ad388ffc8fb62603aba497b0c2fe884eb40ead3e8ad7a3ccad57"
+license = "BSD-3-Clause"
+summary = "Django web framework"
+description = """
+Django web framework.
+
+The upstream Django 5.2.20 release, packaged by Hagistack.
+"""
+check = "import"
+
+# Rocky Linux 10.3 ships setuptools 69 for Python 3.12. Django 5.2.20's
+# pyproject.toml declares setuptools>=83 and PEP 639 license metadata. The
+# equivalent table form builds with setuptools 69 and keeps the same wheel
+# metadata; no Python source code changes.
+changelog_date = "Sat Dec 19 2026"
+changes = [
+  "pyproject.toml is adjusted for the Rocky Linux 10.3 Python 3.12 build toolchain (setuptools 69): the build-system setuptools lower bound is relaxed and the PEP 639 license metadata is written in the equivalent table form. django/conf/project_template/manage.py-tpl has an explicit python3 shebang for Rocky's brp-mangle-shebangs. The installed Python source code is otherwise unchanged.",
+]
+prep_extra = [
+  "sed -i -e 's/^requires = .*/requires = [\"setuptools\"]/' -e 's/^license = \"BSD-3-Clause\"$/license = { text = \"BSD-3-Clause\" }/' -e '/^license-files = /d' pyproject.toml",
+  "sed -i -e '1s|^#!/usr/bin/env python$|#!/usr/bin/env python3|' django/conf/project_template/manage.py-tpl",
+  "grep -q '^requires = \\[\"setuptools\"\\]$' pyproject.toml",
+  "grep -q '^license = { text = \"BSD-3-Clause\" }$' pyproject.toml",
+  "! grep -q '^license-files = ' pyproject.toml",
+  "grep -q '^#!/usr/bin/env python3$' django/conf/project_template/manage.py-tpl",
+]
+
+[[package]]
+name = "python3-django"
+kind = "python"
+modules = ["django"]
+bin = ["django-admin"]
+licenses = ["LICENSE", "LICENSE.python"]

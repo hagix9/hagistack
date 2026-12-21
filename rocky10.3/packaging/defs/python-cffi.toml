@@ -1,0 +1,44 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-E: built from the pinned upstream PyPI source. Replaces the Rocky Linux
+# 10.3 base python3-cffi 1.16.0 so python3-cryptography 50.0.1 (fixed for
+# CVE-2026-69247 / GHSA-g6cj-pr64-35w5) has the required cffi >= 2.0.0.
+[source]
+name = "python-cffi"
+origin = "pypi"
+project = "cffi"
+version = "2.0.0"
+release = "1"
+tarball = "cffi-2.0.0.tar.gz"
+sha256 = "44d1b5909021139fe36001ae048dbdde8214afa20200eda0f64c068cac5d5529"
+license = "MIT"
+summary = "Foreign Function Interface for Python calling C code"
+description = """
+Foreign Function Interface for Python calling C code.
+
+The upstream cffi 2.0.0 release, packaged by Hagistack.
+"""
+check = "import"
+buildarch = "x86_64"
+# P3-E: this source package declares changes, and every binary RPM with files
+# must carry HAGISTACK-CHANGES; the auto-generated debuginfo/debugsource
+# packages cannot carry it, so suppress the debug subpackages for cffi.
+debuginfo = false
+buildrequires = ["gcc", "libffi-devel", "python3-devel"]
+
+# Rocky Linux 10.3 ships setuptools 69, which does not accept the PEP 639
+# string form of project.license. Use the equivalent table form; no Python
+# source code changes.
+changelog_date = "Sun Dec 20 2026"
+changes = [
+  "pyproject.toml is adjusted for the Rocky Linux 10.3 Python 3.12 build toolchain (setuptools 69): the license field uses the equivalent table form { text = \"MIT\" }. No Python source code changes.",
+]
+prep_extra = [
+  "sed -i -e 's/^license = \"MIT\"$/license = { text = \"MIT\" }/' pyproject.toml",
+  "grep -q '^license = { text = \"MIT\" }$' pyproject.toml",
+]
+
+[[package]]
+name = "python3-cffi"
+kind = "python"
+modules = ["cffi", "_cffi_backend"]
+licenses = ["LICENSE"]

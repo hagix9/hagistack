@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-Angular-Schema-Form"
+origin = "pypi"
+project = "XStatic-Angular-Schema-Form"
+version = "0.8.13.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-Angular-Schema-Form-0.8.13.0.tar.gz"
+sha256 = "7c08634901751267fe26d266fc027cf6ed2e5f422696985cec750594b3f4e300"
+license = "MIT"
+summary = "Angular Schema Form 0.8.13.0 (XStatic packaging standard)"
+description = """
+Angular Schema Form 0.8.13.0 (XStatic packaging standard).
+
+The upstream XStatic-Angular-Schema-Form 0.8.13.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-angular-schema-form.txt", sha256 = "897f1bdab51134e29175f32547e400972fa0a12b1127873c6c016e19a65cd6ce" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-Angular-Schema-Form"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-angular-schema-form-common"]
+licenses = ["LICENSE-xstatic-angular-schema-form.txt"]

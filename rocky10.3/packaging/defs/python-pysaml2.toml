@@ -1,0 +1,40 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-pysaml2"
+origin = "pypi"
+project = "pysaml2"
+version = "7.4.2"
+release = "1"
+epoch = 1
+tarball = "pysaml2-7.4.2.tar.gz"
+sha256 = "2bc5147b3b2f902a9131bf08240c068becea29994aafb7654a63d7270ac5b63b"
+license = "Apache-2.0"
+summary = "Python implementation of SAML 2"
+description = """
+Python implementation of SAML 2.
+
+The upstream pysaml2 7.4.2 release, packaged by Hagistack.
+"""
+check = "import"
+
+# The sdist/wheel metadata names no license file in the form pyproject-rpm-macros
+# expects (PEP 639 License-File); the %license entry below is explicit.
+license_metadata = false
+
+# Upstream src/saml2/authn_context/timesync.py starts with an ambiguous
+# "#!/usr/bin/env python" shebang, which Rocky's brp-mangle-shebangs rejects.
+changelog_date = "Sat Dec 19 2026"
+changes = [
+  "src/saml2/authn_context/timesync.py: shebang changed from #!/usr/bin/env python to #!/usr/bin/env python3 for the Rocky Linux 10.3 RPM build (no code change).",
+]
+prep_extra = [
+  "sed -i -e '1s|^#!/usr/bin/env python$|#!/usr/bin/env python3|' src/saml2/authn_context/timesync.py",
+  "grep -q '^#!/usr/bin/env python3$' src/saml2/authn_context/timesync.py",
+]
+[[package]]
+name = "python3-pysaml2"
+kind = "python"
+modules = ["saml2", "saml2test", "utility"]
+bin = ["make_metadata", "mdexport", "merge_metadata", "parse_xsd2"]
+licenses = ["LICENSE"]

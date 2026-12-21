@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-kombu"
+origin = "pypi"
+project = "kombu"
+version = "5.3.7"
+release = "2"
+epoch = 1
+tarball = "kombu-5.3.7.tar.gz"
+sha256 = "011c4cd9a355c14a1de8d35d257314a1d2456d52b7140388561acac3cf1a97bf"
+license = "BSD-3-Clause"
+summary = "Messaging library for Python"
+description = """
+Messaging library for Python.
+
+The upstream kombu 5.3.7 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-kombu"
+kind = "python"
+modules = ["kombu"]
+licenses = ["LICENSE"]

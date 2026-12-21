@@ -1,0 +1,48 @@
+From Hagistack P3-E <hagistack@example.invalid>
+Subject: [PATCH] vmware_datastore: verify location host before sending VIM cookie
+
+CVE-2026-51773: a user-supplied vsphere:// location URI makes
+_retry_request attach the configured VMware VIM session cookie to a
+request whose destination host comes from that URI. No upstream fix
+was available in glance_store 5.4.1 or upstream master as of
+2026-12-20. Reject locations whose host does not match the configured
+vmware_server_host before any request or cookie is sent.
+
+This is a Hagistack-written mitigation, not an upstream patch. The
+driver compares the parsed destination hostname (case-insensitive,
+IPv6 brackets stripped) with vmware_server_host; locations written by
+the driver itself and same-host redirects keep working.
+---
+--- a/glance_store/_drivers/vmware_datastore.py	2026-12-20 08:48:26
++++ b/glance_store/_drivers/vmware_datastore.py	2026-12-20 08:48:26
+@@ -756,6 +756,9 @@
+ 
+     def _retry_request(self, session, method, location):
+         loc = location.store_location
++        # P3-E CVE-2026-51773 mitigation: only send the configured VMware
++        # VIM session cookie to the configured vmware_server_host.
++        self._validate_location_host(loc)
+         # NOTE(arnaud): use a decorator when the config is not tied to self
+         for i in range(self.api_retry_count + 1):
+             cookie = self._build_vim_cookie_header()
+@@ -779,6 +782,20 @@
+             break
+         return conn, resp
+ 
++    def _validate_location_host(self, loc):
++        """Refuse a location that would send the VIM cookie off-host."""
++        expected = (self.server_host or '').strip('[]').lower()
++        try:
++            target = (urllib.parse.urlparse(loc.https_url).hostname or '').lower()
++        except ValueError:
++            target = ''
++        if not expected or not target or target != expected:
++            msg = (_('Refusing VMware datastore location for host %(host)s; '
++                     'it does not match the configured vmware_server_host')
++                   % {'host': target or '?'})
++            LOG.warning(msg)
++            raise exceptions.BadStoreUri(message=msg)
++
+     def _new_location(self, old_location, url):
+         store_name = old_location.store_name
+         store_class = old_location.store_location.__class__

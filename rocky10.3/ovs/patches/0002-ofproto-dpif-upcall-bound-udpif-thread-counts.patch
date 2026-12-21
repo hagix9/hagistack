@@ -1,0 +1,39 @@
+From: Hagistack P2-R1-B candidate <noreply@example.invalid>
+Subject: [PATCH 2/3] ofproto-dpif-upcall: bound requested udpif thread counts (candidate CVE-2026-36499 mitigation)
+
+CVE-2026-36499 reports a missing upper bound in udpif_set_threads(): an
+attacker with OVSDB write access could set n-handler-threads /
+n-revalidator-threads to extreme values and cause resource exhaustion. No
+upstream fix was found in Open vSwitch 3.5.5, 3.6.4, 4.0.1 or master as of
+2026-12-18. This is a Hagistack-written candidate mitigation (NOT an upstream
+patch): bound request inputs and computed requests to max(4*CPUs, 16). It is
+not verified by upstream security review, compilation or system tests yet.
+---
+--- a/ofproto/ofproto-dpif-upcall.c
++++ b/ofproto/ofproto-dpif-upcall.c
+@@ -689,6 +689,15 @@
+     uint32_t n_handlers_requested;
+     uint32_t n_revalidators_requested;
+     bool forced = false;
++    /* P2-R1-B candidate mitigation for CVE-2026-36499: an OVSDB writer could
++     * request arbitrarily large thread counts. Bound both request inputs to a
++     * small multiple of the CPU count (minimum 16, maximum 4 * CPUs) before
++     * they reach udpif_start_threads(). This is a Hagistack candidate patch,
++     * not an upstream fix; security review/build acceptance is pending. */
++    uint32_t max_threads = MAX(count_cpu_cores() * 4, 16);
++
++    n_handlers_ = MIN(n_handlers_, max_threads);
++    n_revalidators_ = MIN(n_revalidators_, max_threads);
+ 
+     if (dpif_number_handlers_required(udpif->dpif, &n_handlers_requested)) {
+         forced = true;
+@@ -717,6 +726,9 @@
+         }
+     }
+ 
++    n_handlers_requested = MIN(n_handlers_requested, max_threads);
++    n_revalidators_requested = MIN(n_revalidators_requested, max_threads);
++
+     if (udpif->n_handlers != n_handlers_requested
+         || udpif->n_revalidators != n_revalidators_requested) {
+         if (forced) {

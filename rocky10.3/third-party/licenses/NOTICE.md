@@ -1,0 +1,49 @@
+# Third-party licence texts for the XStatic and other PyPI RPMs Hagistack builds
+
+This directory holds licence texts that Hagistack did **not** write and **does**
+redistribute. They are not covered by Hagistack's MIT License (the repository-root
+`LICENSE`); each file is the licence of the component it names.
+
+Some XStatic and other PyPI sdists carry no licence file that can be installed as
+an RPM licence, or carry multiple licences, so the texts below are added to those
+RPMs as `%license` documents. Each is named with its SHA-256 by `extra_licenses`
+in the package's definition under `../../packaging/defs/`, which
+`../../packaging/test_genspec.py` holds equal to the `LICENSE` rows of
+`../../gazpacho.manifest`; `../../packaging/build-own.sh` stops the build before
+anything is built if a file is missing, is a symlink or differs. (The older
+RDO-distgit path, `HAGISTACK_PACKAGING=rdo`, checks the same rows with
+`spec-adapt/adapt.py --check` and `build-rpms.sh`.)
+
+The jQuery-family texts were fetched on 2026-11-10 at the tags of the versions
+the XStatic sdists bundle (each bundled file was compared with the upstream tag
+in the release licence review). The P3-D2 replacement packages added the other
+pinned upstream licence texts listed below.
+
+| File | RPM | Component and version bundled | Source of the text | SHA-256 |
+|---|---|---|---|---|
+| `LICENSE-jquery-3.7.1.txt` | python3-XStatic-jQuery | jQuery 3.7.1 (MIT) | `https://raw.githubusercontent.com/jquery/jquery/3.7.1/LICENSE.txt`, unchanged | `d4db9ebe6f29f5168eac45ad713f055623ac5d0dcd5ba92da23d650ae012020d` |
+| `LICENSE-jquery-migrate-3.3.2.txt` | python3-XStatic-JQuery-Migrate | jQuery Migrate 3.3.2 (MIT) | `https://raw.githubusercontent.com/jquery/jquery-migrate/3.3.2/LICENSE.txt`, unchanged | `5cb3a35c5966f3715ccd4a8bcf1d70c921c76efd1af83a9fee66923ada36e29d` |
+| `LICENSE-jquery-quicksearch-2.0.3.txt` | python3-XStatic-JQuery-quicksearch | jquery.quicksearch 2.0.3 (MIT) | `https://raw.githubusercontent.com/DeuxHuitHuit/quicksearch/2.0.3/LICENSE`, unchanged | `a4b60f2086c2992c7d46c96c19cc74c63149f2f05bcde9331b8a2c7c96a8dfa7` |
+| `LICENSE-jquery-tablesorter-2.14.5.txt` | python3-XStatic-JQuery-TableSorter | jQuery TableSorter 2.14.5 (MIT or GPL; Hagistack uses MIT) | Written by Hagistack: upstream ships no licence file at tag `v2.14.5`. The file states the upstream dual-licence declaration (header of `js/jquery.tablesorter.js` and README "Licensing" at that tag), the copyright line upstream gives (`Copyright (c) 2007 Christian Bach`), and the standard MIT terms upstream links to | `38b85a91f2c8f2e556d028569a523e6b48ab35733f831e585b9f0ddb7cd0f37e` |
+| `LICENSE-jquery-ui-1.13.0.txt` | python3-XStatic-jquery-ui | jQuery UI 1.13.0 (MIT; the CC0 part covers demos, which are not shipped) | `https://raw.githubusercontent.com/jquery/jquery-ui/1.13.0/LICENSE.txt`, unchanged | `de33fb695880d0b07615d4b86f78cd43796906959ade5fdfef70968827a0db78` |
+| `LICENSE-ldappool-mpl-1.1.txt` | python-ldappool | `ldappool` 3.0.0 (MPL-1.1,GPL-2.0-or-later,LGPL-2.1-or-later): upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469` |
+| `LICENSE-simplegeneric-zpl-2.1.txt` | python-simplegeneric | `simplegeneric` 0.8.1 (ZPL-2.1): upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `73f73e43d70c1b86a10cfdfabb6b048b30ff0dfac4a32df6be0de18405f3d268` |
+| `LICENSE-xstatic-angular-bootstrap.txt` | python3-XStatic-Angular-Bootstrap | XStatic `XStatic-Angular-Bootstrap` 2.2.0.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `eff180cb932683f72e447581d210aff7b1db361fcee26ff07793585968d32ad1` |
+| `LICENSE-xstatic-angular-fileupload.txt` | python3-XStatic-Angular-FileUpload | XStatic `XStatic-Angular-FileUpload` 12.0.4.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `a4fa55dc2b21cc90e7d0503cde58b89fb3859e748e3b3c844b207f97e8977507` |
+| `LICENSE-xstatic-angular-gettext.txt` | python3-XStatic-Angular-Gettext | XStatic `XStatic-Angular-Gettext` 2.3.8.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `7203a4e459c0e4571a7228ecdfd0db831b2c3014557a1a4c7c2f4e21127b0f09` |
+| `LICENSE-xstatic-angular-lrdragndrop.txt` | python3-XStatic-Angular-lrdragndrop | XStatic `XStatic-Angular-lrdragndrop` 1.0.2.2 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `2d4d1f4dae2d4fbdef096b49a154ec9363f9c2d299254af66e62d301342da914` |
+| `LICENSE-xstatic-angular-schema-form.txt` | python3-XStatic-Angular-Schema-Form | XStatic `XStatic-Angular-Schema-Form` 0.8.13.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `897f1bdab51134e29175f32547e400972fa0a12b1127873c6c016e19a65cd6ce` |
+| `LICENSE-xstatic-bootstrap-datepicker.txt` | python3-XStatic-Bootstrap-Datepicker | XStatic `XStatic-Bootstrap-Datepicker` 1.3.1.0 (Apache-2.0): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `aac73b3148f6d1d7111dbca32099f68d26c644c6813ae1e4f05f6579aa2663fe` |
+| `LICENSE-xstatic-bootstrap-scss.txt` | python3-XStatic-Bootstrap-SCSS | XStatic `XStatic-Bootstrap-SCSS` 3.4.1.1 (Bootstrap 3.4.1, MIT): bootstrap-sass v3.4.1 licence text (P3-E-R3 update from 3.3.7.1) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `a6dab1d4cee607c12fa4390e73caa85a1c8f109b5864a3bb0c908c96bd084f52` |
+| `LICENSE-xstatic-bootswatch.txt` | python3-XStatic-bootswatch | XStatic `XStatic-bootswatch` 3.3.7.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `af0520cd61f5231a8e158cbbeb79c837f8d65d0b288c14fae8d648f9e6204ce1` |
+| `LICENSE-xstatic-d3.txt` | python3-XStatic-D3 | XStatic `XStatic-D3` 3.5.17.0 (BSD-3-Clause): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `e4796bd1fdc09e06a3683957a177d59b38aec4143df81b2d25472438f5763482` |
+| `LICENSE-xstatic-hogan.txt` | python3-XStatic-Hogan | XStatic `XStatic-Hogan` 2.0.0.2 (Apache-2.0): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9` |
+| `LICENSE-xstatic-jasmine.txt` | python3-XStatic-Jasmine | XStatic `XStatic-Jasmine` 2.4.1.1 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `5407de4ff7ad8d9533bfd88c46ad6dc3b778206ac9ce22950a6a272270520267` |
+| `LICENSE-xstatic-jsencrypt.txt` | python3-XStatic-JSEncrypt | XStatic `XStatic-JSEncrypt` 2.3.1.1 (MIT,BSD-3-Clause): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `a90724b4807f3d518313f8780404f881410ec0450dc1168ed0c3e8388d45de4a` |
+| `LICENSE-xstatic-mdi.txt` | python3-XStatic-mdi | XStatic `XStatic-mdi` 1.6.50.2 (OFL-1.1): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `04ca908aa84d99b097bfd11ba5db003fd6b42082f2be2b879bd4bdc74ff3af49` |
+| `LICENSE-xstatic-objectpath.txt` | python3-XStatic-objectpath | XStatic `XStatic-objectpath` 1.2.1.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `36d0b025e2940c012ccc2e184de4e5e2927014f9439e2d856e8507c106c862bd` |
+| `LICENSE-xstatic-rickshaw.txt` | python3-XStatic-Rickshaw | XStatic `XStatic-Rickshaw` 1.5.0.0 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `34981a5c96a1a974a3c31e184b0eefbbc8ed759922acd0b4f243118ad0867fe5` |
+| `LICENSE-xstatic-roboto-fontface.txt` | python3-XStatic-roboto-fontface | XStatic `XStatic-roboto-fontface` 0.5.0.0 (Apache-2.0): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `c7ec19832ab11502f6c1140ed9d006c6c984016a4e5eecd2ca54cf4b93985c56` |
+| `LICENSE-xstatic-smart-table.txt` | python3-XStatic-smart-table | XStatic `XStatic-smart-table` 1.4.13.2 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `d50be166be96d924c2bde200907ab91f1ac7197a26e54784e86af15af66be085` |
+| `LICENSE-xstatic-spin.txt` | python3-XStatic-Spin | XStatic `XStatic-Spin` 1.2.5.2 (MIT): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `c53abb1130c5a19586927dfd5d1675de19755a6b35b17c72d6719fdc18c05cb6` |
+| `LICENSE-xstatic-tv4.txt` | python3-XStatic-tv4 | XStatic `XStatic-tv4` 1.2.7.0 (LicenseRef-Public-Domain): bundled upstream licence text from the pinned PyPI sdist (P3-D2) | Pinned upstream licence text shipped in `third-party/licenses/`; see the file | `3b0d3cf682febc6dd562c9ce031d9a5e87c21c55e115bfaa4a5f0e9b6990651f` |

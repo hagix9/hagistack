@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-elementpath"
+origin = "pypi"
+project = "elementpath"
+version = "4.5.0"
+release = "1"
+epoch = 1
+tarball = "elementpath-4.5.0.tar.gz"
+sha256 = "affdc8de95af1a4c10d1d2ed79c6fa56b59c26c7fce64b73497569e9dea46998"
+license = "MIT"
+summary = "XPath 1.0/2.0/3.0/3.1 selectors in Python"
+description = """
+XPath 1.0/2.0/3.0/3.1 selectors in Python.
+
+The upstream elementpath 4.5.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-elementpath"
+kind = "python"
+modules = ["elementpath"]
+licenses = ["LICENSE"]

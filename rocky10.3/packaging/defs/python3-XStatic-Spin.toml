@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-Spin"
+origin = "pypi"
+project = "XStatic-Spin"
+version = "1.2.5.2"
+release = "1"
+epoch = 1
+tarball = "XStatic-Spin-1.2.5.2.tar.gz"
+sha256 = "7f46ef0e45e047019ba6eda22c432fb96f681b97bbe7f1749aa9209e07727192"
+license = "MIT"
+summary = "Spin 1.2.5.2 (XStatic packaging standard)"
+description = """
+Spin 1.2.5.2 (XStatic packaging standard).
+
+The upstream XStatic-Spin 1.2.5.2 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-spin.txt", sha256 = "c53abb1130c5a19586927dfd5d1675de19755a6b35b17c72d6719fdc18c05cb6" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-Spin"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-spin-common"]
+licenses = ["LICENSE-xstatic-spin.txt"]

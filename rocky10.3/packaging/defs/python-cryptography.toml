@@ -1,0 +1,33 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-E: built from the pinned upstream PyPI source. Replaces the Rocky Linux
+# 10.3 base python3-cryptography 49.0.0 with the upstream security release that
+# fixes CVE-2026-69247 / GHSA-g6cj-pr64-35w5 (PKCS#7 EnvelopedData oracle).
+[source]
+name = "python-cryptography"
+origin = "pypi"
+project = "cryptography"
+version = "50.0.1"
+release = "1"
+tarball = "cryptography-50.0.1.tar.gz"
+sha256 = "5dd9bda1c12b4162f6ff568eeb5e0ff956c28d14406e875cfe8a63a2d414ff20"
+license = "Apache-2.0 OR BSD-3-Clause"
+summary = "Python cryptography library"
+description = """
+Python cryptography library.
+
+The upstream cryptography 50.0.1 release (security fix for CVE-2026-69247 /
+GHSA-g6cj-pr64-35w5), packaged by Hagistack.
+"""
+check = "import"
+buildarch = "x86_64"
+buildrequires = ["cargo", "rust", "openssl-devel", "pkgconf-pkg-config"]
+license_metadata = false
+# maturin Rust builds have no C-source debugsource file list under Rocky 10.3
+# find-debuginfo; keep the debuginfo package and disable only debugsource.
+debugsource = false
+
+[[package]]
+name = "python3-cryptography"
+kind = "python"
+modules = ["cryptography"]
+licenses = ["LICENSE", "LICENSE.APACHE", "LICENSE.BSD"]

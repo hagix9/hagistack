@@ -1,0 +1,16 @@
+# Hagistack staged RabbitMQ/Erlang upgrade lock (P3-D3).
+#
+# Supported upgrade path from the retired Rocky 10.2 RDO stack:
+#   RabbitMQ 3.13.7 + split Erlang/OTP 26.2.5 (RDO, unsigned, EOL)
+#     -> RabbitMQ 4.2.8 + Erlang/OTP 27.3.4.21  (this file, upstream signed)
+#     -> RabbitMQ 4.4.2 + Erlang/OTP 29.2       (external-deps.lock, upstream signed)
+#
+# RabbitMQ 3.13.x upgrades directly to 4.2.x (upstream upgrade table), then
+# 4.2.x upgrades to 4.4.x once all stable feature flags (including khepri_db
+# where required) are enabled. Both intermediate RPMs are upstream-signed and
+# pinned by SHA-256, size, URL and signing primary key fingerprint, like the
+# final RabbitMQ/Erlang entries in external-deps.lock.
+#
+# fields: RPM <source> <name> <epoch:version-release> <arch> <sha256> <size> <url> <signature>
+RPM erlang-staged erlang 0:27.3.4.21-1.el10 x86_64 293a08445ecbaa360f803e120edecab84599576ab786131978d9929be3d46790 21242805 https://dl.cloudsmith.io/public/rabbitmq-dev/rabbitmq-erlang/rpm/el/10/x86_64/erlang-27.3.4.21-1.el10.x86_64.rpm signed:A16A42516F6A691BC1FF5621E495BB49CC4BBE5B
+RPM rabbitmq-staged rabbitmq-server 0:4.2.8-1.el8 noarch fb65b3163be47c56c669965085c17fa6a7354157d13b04df97c9bb3642bb8641 25971585 https://github.com/rabbitmq/rabbitmq-server/releases/download/v4.2.8/rabbitmq-server-4.2.8-1.el8.noarch.rpm signed:0A9AF2115F4687BD29803A206B73A36E6026DFCA

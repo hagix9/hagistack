@@ -1,0 +1,27 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-simplegeneric"
+origin = "pypi"
+project = "simplegeneric"
+version = "0.8.1"
+release = "1"
+epoch = 1
+tarball = "simplegeneric-0.8.1.zip"
+sha256 = "dc972e06094b9af5b855b3df4a646395e43d1c9d0d39ed345b7393560d0b9173"
+license = "ZPL-2.1"
+summary = "Simple generic functions"
+description = """
+Simple generic functions.
+
+The upstream simplegeneric 0.8.1 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-simplegeneric-zpl-2.1.txt", sha256 = "73f73e43d70c1b86a10cfdfabb6b048b30ff0dfac4a32df6be0de18405f3d268" }]
+buildrequires = ["unzip"]
+check = "import"
+
+[[package]]
+name = "python3-simplegeneric"
+kind = "python"
+modules = ["simplegeneric"]
+licenses = ["LICENSE-simplegeneric-zpl-2.1.txt"]

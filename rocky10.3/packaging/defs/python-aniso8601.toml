@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-aniso8601"
+origin = "pypi"
+project = "aniso8601"
+version = "9.0.1"
+release = "1"
+epoch = 1
+tarball = "aniso8601-9.0.1.tar.gz"
+sha256 = "72e3117667eedf66951bb2d93f4296a56b94b078a8a95905a052611fb3f1b973"
+license = "BSD-3-Clause"
+summary = "ISO 8601 date/time parser"
+description = """
+ISO 8601 date/time parser.
+
+The upstream aniso8601 9.0.1 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-aniso8601"
+kind = "python"
+modules = ["aniso8601"]
+licenses = ["LICENSE"]

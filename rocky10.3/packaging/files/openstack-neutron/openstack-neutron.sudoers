@@ -1,0 +1,12 @@
+# Written for Hagistack.
+# Install as /etc/sudoers.d/neutron with mode 0440.
+# The Neutron agents run as neutron and reach root only through these
+# commands: rootwrap and its daemon (both limited to the filters named by
+# /etc/neutron/rootwrap.conf) and the oslo.privsep helper.
+Defaults:neutron !requiretty
+# Preserve the service-unit XDG_CACHE_HOME so the rootwrap/privsep helper
+# reads/writes the same private typed cache (/var/lib/neutron/.cache)
+# instead of /root/.cache.
+Defaults:neutron env_keep += "XDG_CACHE_HOME"
+
+neutron ALL = (root) NOPASSWD: /usr/bin/neutron-rootwrap /etc/neutron/rootwrap.conf *, /usr/bin/neutron-rootwrap-daemon /etc/neutron/rootwrap.conf, /usr/bin/privsep-helper *

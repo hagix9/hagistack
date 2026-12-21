@@ -825,8 +825,8 @@ a container on the host), `controller` followed by `compute-add --local`,
 `--rpm-source bundle`, one with `--rpm-source github` against a mock release
 server). Guests booted on every hypervisor and pinged each other across nodes;
 re-runs exited 0 and restarted nothing. A real GitHub Release has not been
-published or tested. Details:
-[acceptance/ROCKY_INSTALLER_COMPLETION_ACCEPTANCE_2026-11-09.md](../acceptance/ROCKY_INSTALLER_COMPLETION_ACCEPTANCE_2026-11-09.md).
+published or tested. The dated acceptance record is retained privately (not in
+this public tree).
 
 **2026-11-15/16 (stage 6-6-R5, `rocky10.2-rpms-2026.1`):** on GCE, `all-in-one` was
 accepted with exactly the RPM set this release publishes (run s66r5c, set
@@ -835,8 +835,8 @@ s66r5d: compute reboot, re-registration, a `compute-add` re-run that changed
 nothing, guests with SSH, metadata and cross-node traffic. s66r5d ran on a
 rebuild from the same sources (the same 195 package versions); the builds are
 not byte-identical, so it is not the exact published binaries. The download from
-the real GitHub Release has not been tested. Details:
-[acceptance/ROCKY_OWN_PACKAGING_STAGE6_6_R5_2026-11-15.md](../acceptance/ROCKY_OWN_PACKAGING_STAGE6_6_R5_2026-11-15.md).
+the real GitHub Release has not been tested. The dated acceptance record is
+retained privately (not in this public tree).
 
 ## Known limitations
 

@@ -1,0 +1,28 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-typing-extensions"
+origin = "pypi"
+project = "typing_extensions"
+version = "4.12.2"
+release = "1"
+epoch = 1
+tarball = "typing_extensions-4.12.2.tar.gz"
+sha256 = "1a7ead55c7e559dd4dee8856e3a88b41225abfe1ce8df57b7c13915fe121ffb8"
+license = "PSF-2.0"
+summary = "Backported type hints"
+description = """
+Backported type hints.
+
+The upstream typing_extensions 4.12.2 release, packaged by Hagistack.
+"""
+check = "import"
+
+# The sdist/wheel metadata names no license file in the form pyproject-rpm-macros
+# expects (PEP 639 License-File); the %license entry below is explicit.
+license_metadata = false
+[[package]]
+name = "python3-typing-extensions"
+kind = "python"
+modules = ["typing_extensions"]
+licenses = ["LICENSE"]

@@ -4,6 +4,16 @@ English | [日本語](README.ja.md)
 
 [← Hagistack overview](../README.md)
 
+> **CURRENT STATUS (2026-12-18): NO-GO / HOLD.**
+> The current tree is **not** accepted: the official Ubuntu Neutron package still lacks the F-NEW-1
+> maintenance-worker lock fix (independent audit B1), real-package migration/rerun/reboot acceptance
+> (B2) and the container suite (M1) are incomplete, and several 2026.1 security fixes have not reached
+> the Ubuntu 26.04 archive (glance OSSA-2026-061, horizon OSSA-2026-009/OSSN-0097, nova OSSA-2026-055/
+> OSSN-0101, oslo.messaging OSSN-0096). The 2026-09-28 GCE verification below is a historical record of
+> an earlier package set; it does not close these items. The independent audit records of the
+> current hold state are kept as non-public records.
+> This tree still uses only official Ubuntu archive packages (no self-patched packages).
+
 ## Overview
 
 `hagistack` is a single Bash script. It installs OpenStack 2026.1 (Gazpacho) from
@@ -28,7 +38,7 @@ What gets installed:
 - **Operating system:** Ubuntu Server 26.04 LTS. Preflight refuses any other
   OS or version.
 - **Architecture:**
-  - `amd64` is verified.
+  - `amd64` was verified in the historical 2026-09-28 GCE run; the current tree is HOLD (see the top notice).
   - `arm64` is accepted, and the matching QEMU package and CirrOS image are
     selected, but this path has **not been verified**.
 - **Privileges:** root through `sudo`.
@@ -83,7 +93,7 @@ What gets installed:
 | `hagistack` | The installer |
 | `hagistack.env.example` | A commented example configuration file. Copy it to `hagistack.env` |
 | `tests/` | Container-based regression suites for static checks, input validation, configuration generation and re-run safety, plus their fixture |
-| `STEP*_*.md`, `GCE_ACCEPTANCE_2026-09-28*.md` | Dated development and verification records. They describe the state **at the time they were written**, not the current state |
+| Verification records | Historical GCE and step-by-step acceptance records are internal development evidence; the originals are retained privately outside the public tree. The live installer and tests above are the maintained material |
 
 ## Configuration
 
@@ -335,10 +345,12 @@ to the provider bridge.
 - **`ALLOWED_HOSTS`:** left as the package ships it (`['*']`).
 - **Console tab:** does not work. The noVNC proxy is not installed.
 
-**Verification.** A real admin sign-in was verified on GCE on 2026-09-28: the
-POST returned 302, a session cookie was issued, and protected pages rendered
-for `admin`. That check ran in the first acceptance run of the day. The second
-run, which produced the current code, did not repeat the sign-in check.
+**Historical verification (2026-09-28, earlier package set; current tree HOLD).**
+A real admin sign-in was verified on GCE on 2026-09-28: the POST returned 302,
+a session cookie was issued, and protected pages rendered for `admin`. That
+check ran in the first acceptance run of the day. The second run did not repeat
+the sign-in check, and the current tree's HOLD status is described in the notice
+at the top of this file.
 
 ## Re-running Hagistack
 
@@ -417,9 +429,9 @@ Never commit `secrets.env`, `admin-openrc` or `hagistack.env`. The repository's
 - **Exit status 4 or "INCOMPLETE".** A service Hagistack depends on did not
   answer, so a phase was skipped. The output names the phase and the check to
   run. Fix it and re-run.
-- **The closing banner says "NOTHING HERE IS VERIFIED ON REAL HARDWARE".** The
-  headline predates the GCE verification. The line below it and
-  [Verified environment](#verified-environment) give the current status.
+- **The closing banner says "CURRENT TREE IS HOLD".** That is the current status:
+  the historical 2026-09-28 GCE run below is not a current acceptance. See the
+  notice at the top of this file and [History and verification](#history-and-verification-2026-09-28).
 - **A guest goes to ERROR with `VirtualInterfaceCreateException`.** Check the
   Apache drop-in:
 
@@ -444,7 +456,11 @@ Never commit `secrets.env`, `admin-openrc` or `hagistack.env`. The repository's
 - **Guests are slow or time out.** Check `virt_type` in the preflight output.
   `qemu` means that `/dev/kvm` is not usable.
 
-## Verified environment
+## History and verification (2026-09-28)
+
+> Historical record only: these observations were made on 2026-09-28 with an
+> earlier package set. They do not establish acceptance of the current tree,
+> which is HOLD (see the top notice).
 
 Two virtual machines on Google Compute Engine, 2026-09-28:
 
@@ -453,7 +469,7 @@ Two virtual machines on Google Compute Engine, 2026-09-28:
 - **node1:** `all-in-one` on an n2-standard-4 with 60 GB of disk.
 - **node2:** `compute-add` on an n2-standard-2 with 40 GB of disk.
 
-Verified:
+Observed in the historical 2026-09-28 run (not current acceptance):
 
 - every phase completed;
 - authenticated calls to Keystone, Glance, Placement, Neutron and Nova;
@@ -464,11 +480,11 @@ Verified:
 - cloud-init completed;
 - two guests on different nodes pinged each other, and the packets were captured
   on the Geneve tunnel;
-- Horizon admin sign-in (see [Horizon](#horizon));
+- Horizon admin sign-in (first run only; see [Horizon](#horizon));
 - second runs of `all-in-one` and `compute-add` exited 0 and restarted nothing.
 
-The details are in `GCE_ACCEPTANCE_2026-09-28.md` and
-`GCE_ACCEPTANCE_2026-09-28_RUN2.md`.
+The detailed historical GCE acceptance records are retained privately and are
+not part of the public tree; the summary above covers the recorded results.
 
 ## Known limitations
 

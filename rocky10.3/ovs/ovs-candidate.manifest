@@ -1,0 +1,17 @@
+# Own-RPM inputs for Open vSwitch 3.5.5 on Rocky Linux 10.3.
+# Status (P3-E): built by build-in-container.sh and included in the candidate RPM
+# set; selected by hagistack (the NFV repo excludes openvswitch3.5*). The RPMs
+# are unsigned candidates; production signing and independent audit are separate gates.
+OVS_VERSION=3.5.5
+OVS_TARBALL=openvswitch-3.5.5.tar.gz
+OVS_TARBALL_URL=https://www.openvswitch.org/releases/openvswitch-3.5.5.tar.gz
+OVS_TARBALL_SHA256=be21d92adeb348df18c8b889ac6f450c4a3c2c7deb97d3f5a9289221d5f2b305
+OVS_SIGNED_TAG=v3.5.5
+OVS_TAG_OBJECT_SHA1=e2470dd00709fa7420db0e5a4954e43de5cfdef6
+OVS_TAG_COMMIT_SHA1=3ef8abde9a00c918d8560615225223be786fec5d
+OVS_TAG_VERIFICATION=GitHub API reported verified=true reason=valid verified_at=2026-12-16T13:11:20Z; local gpg not run
+OVS_BASE_SPEC=rhel/openvswitch-fedora.spec
+OVS_BASE_SPEC_SHA256=d0e4ab06e7768bf8c13733fbf7123405ed425edd724613529c0ff95053682c90
+PATCH 0001-lib-lldp-fix-heap-OOB-read-in-VLAN-decapsulation.patch 3f728f9d08824d206d0ddc8cebd22b8a3242f64df35af8ef453e9cee55127b87 cve=CVE-2026-46433 origin=lldpd-ca931be63a9c
+PATCH 0002-ofproto-dpif-upcall-bound-udpif-thread-counts.patch d3b0b68fdf321d24864f5d8100d7ea0e2101559a3b2a572514974d7ff829a326 cve=CVE-2026-36499 origin=hagistack-candidate
+PATCH 0003-rhel-spec-port-to-openvswitch3.5-package-names.patch 6e3f5f5a74f5ffb5ac3ac00af3275d0e0f1c81dd9d9277c337917c890146fb91 purpose=rpm-package-compat origin=hagistack-candidate

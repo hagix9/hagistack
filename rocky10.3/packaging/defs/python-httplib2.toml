@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-httplib2"
+origin = "pypi"
+project = "httplib2"
+version = "0.32.1"
+release = "1"
+epoch = 1
+tarball = "httplib2-0.32.1.tar.gz"
+sha256 = "37900eb8a74576bd99fc39ae1dc8409f95f965d45b56cbcb2194bb55f58a90e1"
+license = "MIT"
+summary = "HTTP client library"
+description = """
+HTTP client library.
+
+The upstream httplib2 0.32.1 release (security fix for CVE-2026-59939 / GHSA-j5g9-f88f-gfj3), packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-httplib2"
+kind = "python"
+modules = ["httplib2"]
+licenses = ["LICENSE"]

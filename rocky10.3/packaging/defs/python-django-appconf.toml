@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-django-appconf"
+origin = "pypi"
+project = "django-appconf"
+version = "1.2.0"
+release = "1"
+epoch = 1
+tarball = "django_appconf-1.2.0.tar.gz"
+sha256 = "15a88d60dd942d6059f467412fe4581db632ef03018a3c183fb415d6fc9e5cec"
+license = "BSD-3-Clause"
+summary = "Django app configuration helper"
+description = """
+Django app configuration helper.
+
+The upstream django-appconf 1.2.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-django-appconf"
+kind = "python"
+modules = ["appconf"]
+licenses = ["LICENSE"]

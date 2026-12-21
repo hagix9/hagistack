@@ -1,0 +1,205 @@
+From 62f337054bb3b815836359cfdf0a6b559a72259d Mon Sep 17 00:00:00 2001
+From: Grzegorz Grasza <xek@redhat.com>
+Date: Fri, 6 Nov 2026 10:28:03 +0100
+Subject: [PATCH 6/6] Guard image owner changes through the 'add' patch
+ operation
+
+The non-admin guard for image owner updates added in 46666826c
+(Closes-Bug: #1420008) was only applied to the 'replace' operation
+of the v2.1 JSON-PATCH API. A non-admin could still change the
+image owner through the 'add' operation. Apply the same guard to
+the 'add' operation, and add functional tests covering owner
+changes through both patch operations.
+
+Change-Id: Ia19a05721c87bc9a20c06d3021d748cf25113f15
+Closes-Bug: #2173517
+Signed-off-by: Grzegorz Grasza <xek@redhat.com>
+Assisted-by: glm-5-3
+(cherry picked from commit f75738797ccd3b8007b5bbf1fe1c438b23e7aa71)
+(cherry picked from commit a1da1d36b828c926fcc81791e405d088b342d928)
+(cherry picked from commit 68257a8a5f3b1fbd0ee77fa032bbc8b88f359597)
+---
+ glance/api/v2/images.py                       |   3 +
+ .../tests/functional/v2/test_images_owner.py  | 117 ++++++++++++++++++
+ glance/tests/unit/v2/test_images_resource.py  |  10 ++
+ .../notes/bug-2173517-owner-add-guard.yaml    |   9 ++
+ 4 files changed, 139 insertions(+)
+ create mode 100644 glance/tests/functional/v2/test_images_owner.py
+ create mode 100644 releasenotes/notes/bug-2173517-owner-add-guard.yaml
+
+diff --git a/glance/api/v2/images.py b/glance/api/v2/images.py
+index 17c9cbae..ddaf6d71 100644
+--- a/glance/api/v2/images.py
++++ b/glance/api/v2/images.py
+@@ -677,6 +677,9 @@ class ImagesController(object):
+         if path_root == 'locations':
+             api_pol.update_locations()
+             self._do_add_locations(image, path[1], value, req.context)
++        elif path_root == 'owner' and not req.context.is_admin:
++            msg = _("Owner can't be updated by non admin.")
++            raise webob.exc.HTTPForbidden(msg)
+         else:
+             api_pol.update_property(path_root, value)
+             if ((hasattr(image, path_root) or
+diff --git a/glance/tests/functional/v2/test_images_owner.py b/glance/tests/functional/v2/test_images_owner.py
+new file mode 100644
+index 00000000..50ed9c85
+--- /dev/null
++++ b/glance/tests/functional/v2/test_images_owner.py
+@@ -0,0 +1,117 @@
++#    Copyright 2026 Red Hat, Inc.
++#
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++"""Functional tests for changing image ownership via PATCH operations.
++
++A non-admin project member must not be able to change the ``owner`` of an
++image: the ownership of an object defines quota attribution and project
++access. ``_do_replace`` rejects a ``replace /owner`` patch for non-admins
++with 403; the ``add`` operation must be held to the same rule.
++"""
++
++import http.client as http
++
++from oslo_serialization import jsonutils
++
++from glance.tests.functional.v2.test_images import TENANT1
++from glance.tests.functional.v2.test_images import TENANT2
++from glance.tests.functional.v2.test_images import TestImagesSingleStore
++
++
++class TestImagesPatchOwner(TestImagesSingleStore):
++
++    def _create_private_image(self):
++        response = self.api_post('/v2/images',
++                                 headers=self._headers(),
++                                 json={'name': 'patch-owner-image',
++                                       'container_format': 'bare',
++                                       'disk_format': 'raw',
++                                       'visibility': 'private'})
++        self.assertEqual(http.CREATED, response.status_code, response.text)
++        image = jsonutils.loads(response.text)
++        self.assertEqual(TENANT1, image['owner'])
++        return image['id']
++
++    def test_patch_image_replace_owner_forbidden_for_member(self):
++        self.start_server()
++        image_id = self._create_private_image()
++
++        # CONTROL: a non-admin member of the owning project cannot
++        # replace /owner - the guard in _do_replace returns 403.
++        headers = self._headers(
++            {'content-type': 'application/openstack-images-v2.1-json-patch'})
++        response = self.api_patch(
++            '/v2/images/%s' % image_id,
++            [{'op': 'replace', 'path': '/owner', 'value': TENANT2}],
++            headers=headers)
++        self.assertEqual(http.FORBIDDEN, response.status_code, response.text)
++
++    def test_patch_image_add_owner_forbidden_for_member(self):
++        self.start_server()
++        image_id = self._create_private_image()
++
++        # A non-admin member of the owning project must not be able to
++        # transfer ownership with the 'add' operation either.
++        headers = self._headers(
++            {'content-type': 'application/openstack-images-v2.1-json-patch'})
++        response = self.api_patch(
++            '/v2/images/%s' % image_id,
++            [{'op': 'add', 'path': '/owner', 'value': TENANT2}],
++            headers=headers)
++        self.assertEqual(http.FORBIDDEN, response.status_code, response.text)
++
++        # Ownership must be unchanged: the owning member still sees the
++        # image with the original owner, and the target project does not
++        # see it at all.
++        response = self.api_get('/v2/images/%s' % image_id,
++                                headers=self._headers())
++        self.assertEqual(http.OK, response.status_code)
++        self.assertEqual(TENANT1, jsonutils.loads(response.text)['owner'])
++
++        victim_headers = self._headers({'X-Tenant-Id': TENANT2})
++        response = self.api_get('/v2/images/%s' % image_id,
++                                headers=victim_headers)
++        self.assertEqual(http.NOT_FOUND, response.status_code)
++
++    def test_patch_image_add_owner_with_community_forbidden_for_member(self):
++        self.start_server()
++        image_id = self._create_private_image()
++
++        # Pairing the owner change with a member-allowed visibility change
++        # (community) bypasses even the database-layer visibility re-check
++        # that blocks a plain 'add /owner': a community image is visible to
++        # every authenticated user, so the post-update check passes and the
++        # ownership transfer commits.  This is the exploitable form of the
++        # missing 'add' guard observed on live deployments.
++        headers = self._headers(
++            {'content-type': 'application/openstack-images-v2.1-json-patch'})
++        response = self.api_patch(
++            '/v2/images/%s' % image_id,
++            [{'op': 'add', 'path': '/visibility', 'value': 'community'},
++             {'op': 'add', 'path': '/owner', 'value': TENANT2}],
++            headers=headers)
++        self.assertEqual(http.FORBIDDEN, response.status_code, response.text)
++
++        # Ownership must be unchanged.
++        response = self.api_get('/v2/images/%s' % image_id,
++                                headers=self._headers())
++        self.assertEqual(http.OK, response.status_code)
++        image = jsonutils.loads(response.text)
++        self.assertEqual(TENANT1, image['owner'])
++        self.assertEqual('private', image['visibility'])
++
++        victim_headers = self._headers({'X-Tenant-Id': TENANT2})
++        response = self.api_get('/v2/images/%s' % image_id,
++                                headers=victim_headers)
++        self.assertEqual(http.NOT_FOUND, response.status_code)
+diff --git a/glance/tests/unit/v2/test_images_resource.py b/glance/tests/unit/v2/test_images_resource.py
+index ac180ef5..923fca37 100644
+--- a/glance/tests/unit/v2/test_images_resource.py
++++ b/glance/tests/unit/v2/test_images_resource.py
+@@ -1435,6 +1435,16 @@ class TestImagesController(base.IsolatedUnitTest):
+         self.assertEqual('golden', output.extra_properties['snitch'])
+         self.assertNotEqual(output.created_at, output.updated_at)
+ 
++    def test_update_add_owner_non_admin(self):
++        request = unit_test_utils.get_fake_request()
++        request.context.is_admin = False
++        changes = [
++            {'op': 'add', 'path': ['owner'], 'value': TENANT3},
++        ]
++        self.assertRaises(webob.exc.HTTPForbidden,
++                          self.controller.update, request,
++                          UUID1, changes)
++
+     def test_update_add_too_many_properties(self):
+         self.config(image_property_quota=1)
+         request = unit_test_utils.get_fake_request()
+diff --git a/releasenotes/notes/bug-2173517-owner-add-guard.yaml b/releasenotes/notes/bug-2173517-owner-add-guard.yaml
+new file mode 100644
+index 00000000..311960d2
+--- /dev/null
++++ b/releasenotes/notes/bug-2173517-owner-add-guard.yaml
+@@ -0,0 +1,9 @@
++---
++fixes:
++  - |
++    Bug 2173517_: Fixed the image update API so a non-admin user cannot
++    change an image's ``owner`` with a JSON-PATCH ``add`` operation. The
++    ``add`` operation now requires the same administrator privilege as the
++    ``replace`` operation.
++
++    .. _2173517: https://bugs.launchpad.net/glance/+bug/2173517
+-- 
+2.54.0 (Apple Git-157)
+

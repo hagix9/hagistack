@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-D3"
+origin = "pypi"
+project = "XStatic-D3"
+version = "3.5.17.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-D3-3.5.17.0.tar.gz"
+sha256 = "176e93eee7192e07fc54334ddb1a6b64fcfc8cde6abb23f65727856bb9dd1829"
+license = "BSD-3-Clause"
+summary = "D3 3.5.17.0 (XStatic packaging standard)"
+description = """
+D3 3.5.17.0 (XStatic packaging standard).
+
+The upstream XStatic-D3 3.5.17.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-d3.txt", sha256 = "e4796bd1fdc09e06a3683957a177d59b38aec4143df81b2d25472438f5763482" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-D3"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-d3-common"]
+licenses = ["LICENSE-xstatic-d3.txt"]

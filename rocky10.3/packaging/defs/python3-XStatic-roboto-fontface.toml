@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-roboto-fontface"
+origin = "pypi"
+project = "XStatic-roboto-fontface"
+version = "0.5.0.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-roboto-fontface-0.5.0.0.tar.gz"
+sha256 = "6d272df58e20eec3a15bca279163f38614c7074e2fecb537a58b29d109e83f62"
+license = "Apache-2.0"
+summary = "Roboto Fontface 0.5.0.0 (XStatic packaging standard)"
+description = """
+Roboto Fontface 0.5.0.0 (XStatic packaging standard).
+
+The upstream XStatic-roboto-fontface 0.5.0.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-roboto-fontface.txt", sha256 = "c7ec19832ab11502f6c1140ed9d006c6c984016a4e5eecd2ca54cf4b93985c56" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-roboto-fontface"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["roboto-fontface-common", "roboto-fontface-fonts"]
+licenses = ["LICENSE-xstatic-roboto-fontface.txt"]

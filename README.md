@@ -3,7 +3,7 @@
 English | [日本語](README.ja.md)
 
 Hagistack installs **OpenStack 2026.1 (Gazpacho)** on **Ubuntu Server 26.04 LTS** or
-**Rocky Linux 10.2** with one plain-Bash script per distribution.
+**Rocky Linux 10.3** / **Rocky Linux 10.2 (preserved previous release)** with one plain-Bash script per distribution.
 
 **User guide for Rocky Linux 10.2:** [hagistack.fulltrust.co.jp](https://hagistack.fulltrust.co.jp/en/)
 (English and Japanese: installation, Horizon, a first VM, adding a compute node,
@@ -37,16 +37,14 @@ the OpenStack CLI).
 
 ## Supported platforms
 
-| | Ubuntu Server 26.04 LTS | Rocky Linux 10.2 |
-|---|---|---|
-| Architecture | amd64 (verified). arm64 is accepted by preflight but has **not been verified** | x86_64 only (other architectures are refused) |
-| OpenStack | 2026.1 Gazpacho | 2026.1 Gazpacho |
-| Package source | The Ubuntu 26.04 archive | RPMs built from pinned 2026.1 release tarballs. `hagistack` downloads the pinned release (`rocky10.2-rpms-2026.1`) or builds them on the host with `--rpm-source build` |
-| Verified | Two nodes on Google Compute Engine, 2026-09-28 | Two nodes on Google Compute Engine, 2026-09-29 |
+| | Ubuntu Server 26.04 LTS | Rocky Linux 10.3 | Rocky Linux 10.2 (previous release, preserved) |
+|---|---|---|---|
+| Architecture | amd64 (verified). arm64 is accepted by preflight but has **not been verified** | x86_64 only (other architectures are refused) | x86_64 only |
+| OpenStack | 2026.1 Gazpacho | 2026.1 Gazpacho | 2026.1 Gazpacho |
+| Package source | The Ubuntu 26.04 archive | RPMs from the `rocky10.3-rpms-2026.1` release, pinned by SHA-256 in `rpm-release.lock` (own RPMs not GPG-signed); security remediation and an `upgrade` path from 10.2 | RPMs from the published `rocky10.2-rpms-2026.1` release (pinned) |
+| Verified | Two nodes on Google Compute Engine, 2026-09-28 | Real-OS acceptance on Rocky Linux 10.3 KVM VMs (fresh all-in-one, 10.2→10.3 upgrade/resume/restore, controller+compute), 2026-12 | Two nodes on Google Compute Engine, 2026-09-29 |
 
-Other OS versions are refused by preflight. One exception: the Rocky script
-continues with a warning on other EL10 distributions (RHEL, AlmaLinux,
-CentOS 10), which have not been verified.
+Other OS versions are refused by preflight. The Rocky 10.3 tree accepts Rocky Linux 10.3 (and warns, unverified, on other EL10 10.3 distributions); Rocky Linux 10.2 and other minors are refused by the 10.3 tree and remain in `rocky10.2/`.
 
 ## Version policy
 
@@ -82,9 +80,15 @@ The full policy, including the rules for coding agents, is in
 
 - **[Ubuntu Server 26.04 LTS →](ubuntu26.04/README.md)**
   Packages come from the Ubuntu archive. There is nothing to build first.
-- **[Rocky Linux 10.2 →](rocky10.2/README.md)**
-  Nobody else publishes OpenStack 2026.1 for EL10. `hagistack` downloads
-  Hagistack's pinned RPM release, or builds the RPMs on the host.
+  **Current status: HOLD** (not accepted; see the guide).
+- **[Rocky Linux 10.3 →](rocky10.3/README.md)**
+  OpenStack 2026.1 (Gazpacho) with security remediation and an explicit
+  `upgrade` from the 10.2 release (maintenance window; no zero-downtime upgrade).
+  Hagistack's own RPMs are not GPG-signed: the release is verified with SHA-256
+  digests pinned in the Git checkout, which do not by themselves prove the
+  publisher; upstream package signatures are still checked.
+- **[Rocky Linux 10.2 (previous release, preserved) →](rocky10.2/README.md)**
+  The published `rocky10.2-rpms-2026.1` release stays unchanged here.
 
 ## Quick start
 
@@ -95,10 +99,8 @@ The full policy, including the rules for coding agents, is in
    - an existing interface to name as the provider NIC;
    - the provider network values: CIDR, gateway and floating-IP range.
 
-   On Rocky, nothing else: `hagistack` obtains the RPMs itself, by default from
-   the release `rocky10.2-rpms-2026.1` pinned in the checkout. `--rpm-source build` builds them
-   on the host instead (it takes hours); `--repo-url` uses a repository you
-   already have.
+   On Rocky 10.2, nothing else: `hagistack` obtains the pinned release
+   `rocky10.2-rpms-2026.1`; on Rocky 10.3 it obtains `rocky10.3-rpms-2026.1`.
 3. **Run preflight only:**
    `sudo ./hagistack all-in-one --check …`
    It validates every setting and prints the resolved configuration. It changes
@@ -262,10 +264,11 @@ These properties come from the code and its tests:
 README.md, README.ja.md     this page
 docs/                       Current Generation policy (version policy and rules for coding agents)
 LICENSE                     MIT License for Hagistack's own code (see License below)
-ubuntu26.04/                Ubuntu Server 26.04 installer, tests and verification records
-acceptance/                 dated acceptance and investigation records
-rocky10.2/                  Rocky Linux 10.2 installer, RPM build tooling and spec adaptation rules
+ubuntu26.04/                Ubuntu Server 26.04 installer and tests (internal evidence retained privately)
+rocky10.2/                  Rocky Linux 10.2 installer, RPM build tooling and spec adaptation rules (preserved release)
+rocky10.3/                  Rocky Linux 10.3: security remediation, explicit upgrade path, packaging definitions
 rocky10.2/third-party/      third-party files with their own licence (Neutron patches, Apache-2.0)
+rocky10.3/third-party/      upstream security backports (Neutron, Glance, Horizon, glance_store; Apache-2.0)
 ```
 
 ## History
@@ -289,15 +292,16 @@ Hagistack's own code and documentation in the current tree are licensed under th
 Third-party material keeps its own licence:
 
 - `rocky10.2/third-party/neutron/` holds two OpenStack Neutron patches under the
-  Apache License 2.0. They are **not** covered by the MIT License. The licence text,
-  the upstream attribution and the source commits are in the same directory
-  (`LICENSE`, `NOTICE.md`).
+  Apache License 2.0. `rocky10.3/third-party/neutron/` holds the same two Neutron
+  patches, and `rocky10.3/third-party/{glance,horizon,glance_store}/` hold pinned
+  upstream security backports; all are under the Apache License 2.0. They are
+  **not** covered by the MIT License; licence text, attribution and commits are in
+  each directory (`LICENSE`, `NOTICE.md`).
 - `rocky10.2/third-party/licenses/` holds upstream licence texts (MIT) for five
   XStatic packages whose PyPI sdists carry none. They are the licences of those
   components, not Hagistack's; provenance is in `NOTICE.md` there.
-- Quotations from other projects in the records, such as upstream OpenStack commit
-  identifiers and subjects in `acceptance/` or configuration excerpts in `ubuntu26.04/`, remain under
-  their original licences.
+- Quotations from other projects in the documentation, such as upstream OpenStack
+  names or configuration excerpts, remain under their original licences.
 - The software these scripts install or build (OpenStack, RDO packaging, Python
   packages and so on) is not part of this repository. It is fetched when you run
   them and keeps its own licences.

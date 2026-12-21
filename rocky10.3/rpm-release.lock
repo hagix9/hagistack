@@ -1,0 +1,17 @@
+# Candidate lock for release rocky10.3-rpms-2026.1, written by make-rpm-release.sh.
+# Publication order, once the candidate is audited and the Owner approves:
+# commit this file as rocky10.3/rpm-release.lock, tag that commit rocky10.3-rpms-2026.1, then
+# create the release from the tag and upload the candidate's files. Never commit
+# it for a candidate that will not be published.
+LOCK_FORMAT=1
+LOCK_STATUS=published
+RELEASE_TAG=rocky10.3-rpms-2026.1
+BASE_URL=https://github.com/hagix9/hagistack/releases/download
+ASSET_NAME=hagistack-rpms-rocky10.3-rpms-2026.1-el10-x86_64.tar
+ASSET_SHA256=7853737e76c7844cfc32bd6fa91e3caa608b1c30ff45567c3a44f0d35f7ed289
+ASSET_SIZE=137830400
+RPM_SET_SHA256=95fdfe6b4c9570874d99dea98a636065ce579fe79dfe43bcfb795fced88f94b3
+RPM_COUNT=257
+MANIFEST_SHA256=dee25d29a55564e3d1ce0763f8cad1e0b3f876868cf84c47ce3427567fb0e2f8
+RPM_SIGNATURE_POLICY=digest-pinned
+SRPM_ASSET_SHA256=61d44c65f89d6187ae0ba571723cfc0bace18cfb1654e63b40dbfa950260d171

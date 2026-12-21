@@ -1,0 +1,26 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-etcd3gw"
+origin = "pypi"
+project = "etcd3gw"
+version = "2.4.1"
+release = "1"
+epoch = 1
+tarball = "etcd3gw-2.4.1.tar.gz"
+sha256 = "9442510be21ba692150f953d36a185c77416de01d2d412e0856eb2a5c608c44e"
+license = "Apache-2.0"
+summary = "etcd v3 client"
+description = """
+etcd v3 client.
+
+The upstream etcd3gw 2.4.1 release, packaged by Hagistack.
+"""
+buildrequires = ["python3dist(pbr)"]
+check = "import"
+
+[[package]]
+name = "python3-etcd3gw"
+kind = "python"
+modules = ["etcd3gw"]
+licenses = ["LICENSE"]

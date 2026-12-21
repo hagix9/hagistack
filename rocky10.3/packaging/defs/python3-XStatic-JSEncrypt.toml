@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-JSEncrypt"
+origin = "pypi"
+project = "XStatic-JSEncrypt"
+version = "2.3.1.1"
+release = "1"
+epoch = 1
+tarball = "XStatic-JSEncrypt-2.3.1.1.tar.gz"
+sha256 = "a277912a4f70d1d2f58c8d94b992d244e69fcf851a2cbed5d83cb4fc422a72f2"
+license = "MIT AND BSD-3-Clause"
+summary = "JSEncrypt 2.3.1.1 (XStatic packaging standard)"
+description = """
+JSEncrypt 2.3.1.1 (XStatic packaging standard).
+
+The upstream XStatic-JSEncrypt 2.3.1.1 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-jsencrypt.txt", sha256 = "a90724b4807f3d518313f8780404f881410ec0450dc1168ed0c3e8388d45de4a" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-JSEncrypt"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-jsencrypt-common"]
+licenses = ["LICENSE-xstatic-jsencrypt.txt"]

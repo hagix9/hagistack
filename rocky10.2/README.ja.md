@@ -737,13 +737,13 @@ Horizon は最後に追加しました。
 `all-in-one --repo-url`、リモートの `compute-add` 2 台（`--rpm-source bundle` と、模擬リリースサーバに対する `--rpm-source github`）を検証しました。
 すべてのハイパーバイザでゲストが起動し、ノード間で疎通しました。再実行は exit 0 で、再起動はありませんでした。
 実際の GitHub Release は未公開で、未試験です。
-詳細：[acceptance/ROCKY_INSTALLER_COMPLETION_ACCEPTANCE_2026-11-09.md](../acceptance/ROCKY_INSTALLER_COMPLETION_ACCEPTANCE_2026-11-09.md)
+日付入りの受入記録は非公開で保全しています（この公開ツリーには含めていません）。
 
 **2026-11-15/16（stage 6-6-R5、`rocky10.2-rpms-2026.1`）：** GCE 上で、このリリースが公開する RPM セットそのもの（実行 s66r5c、セット `0b61c809…`）で `all-in-one` を受け入れました。
 `controller` とリモートの `compute-add` ノードは実行 s66r5d で受け入れました（compute の再起動、再登録、何も変更しない `compute-add` の再実行、SSH・metadata・ノード間通信を伴うゲスト）。
 s66r5d は同じソース（同じ 195 パッケージのバージョン）からの再ビルドで実行しました。ビルドはバイト単位では一致しないため、公開するバイナリそのものではありません。
 実際の GitHub Release からのダウンロードは未試験です。
-詳細：[acceptance/ROCKY_OWN_PACKAGING_STAGE6_6_R5_2026-11-15.md](../acceptance/ROCKY_OWN_PACKAGING_STAGE6_6_R5_2026-11-15.md)
+日付入りの受入記録は非公開で保全しています（この公開ツリーには含めていません）。
 
 ## 既知の制約
 

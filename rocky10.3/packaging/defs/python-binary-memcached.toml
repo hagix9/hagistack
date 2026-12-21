@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-binary-memcached"
+origin = "pypi"
+project = "python-binary-memcached"
+version = "0.31.2"
+release = "1"
+epoch = 1
+tarball = "python-binary-memcached-0.31.2.tar.gz"
+sha256 = "290f70451e277df6a39aa0eea3cb6ca2eefcf5d601f957cf2ec1d353d7676c03"
+license = "MIT"
+summary = "Pure Python binary memcached client"
+description = """
+Pure Python binary memcached client.
+
+The upstream python-binary-memcached 0.31.2 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-binary-memcached"
+kind = "python"
+modules = ["bmemcached"]
+licenses = ["LICENSE"]

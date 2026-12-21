@@ -14,14 +14,15 @@
 #                 Horizon, and the initial resources a guest needs.
 #                 `compute-add` is implemented for a second compute node.
 #
-#   VERIFIED    : observed working on a real machine. That is still NOTHING.
-#                 Nothing in this file has ever run on Ubuntu 26.04 hardware or
-#                 on a GCE VM. The container work proves syntax, configuration
-#                 generation and re-run safety — not that a guest boots.
+#   HISTORICAL  : two GCE VMs ran the 2026-09-28 acceptance on an earlier
+#                 package set. That is history, not current acceptance.
 #
-# So: "implemented" does not mean "it works". Horizon login, guest boot,
-# compute-add / Placement registration, the OVN chassis and node-to-node Geneve
-# are all still unverified and are the GCE acceptance items.
+#   CURRENT TREE: HOLD as of 2026-12-18. Independent audit 2026-10-13 is NO-GO:
+#                 B1 (official Ubuntu Neutron lacks the F-NEW-1 worker-lock
+#                 fix), B2 (no real-package merge/rerun/reboot acceptance), M1
+#                 (container suite incomplete), and unfixed archive CVEs
+#                 (glance OSSA-2026-061, horizon OSSA-2026-009/OSSN-0097, nova
+#                 OSSA-2026-055/OSSN-0101, oslo.messaging OSSN-0096). See README.
 #
 set -Eeuo pipefail   # -E: the ERR trap must fire inside functions too
 
@@ -35,7 +36,7 @@ if [ -z "${BASH_VERSINFO[0]:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
 fi
 
 HAGISTACK_VERSION="0.7.0-step7"
-HAGISTACK_STAGE="step7: all-in-one + compute-add implemented; guest boot and cross-node traffic VERIFIED on GCE 2026-09-28"
+HAGISTACK_STAGE="step7: all-in-one + compute-add implemented; 2026-09-28 GCE run is historical; CURRENT TREE HOLD (F-NEW-1 and security fixes pending; see README)"
 
 # Phases implemented in this step. `all-in-one` runs exactly these.
 IMPLEMENTED_PHASES="preflight base_packages database rabbitmq memcached keystone glance placement ovn neutron nova nova_compute horizon bootstrap_resources"
@@ -47,10 +48,10 @@ PENDING_PHASES=""
 # What has actually been observed working on a real machine. Kept as a separate
 # string from IMPLEMENTED_PHASES on purpose: `status`, `--help` and the closing
 # banner all print both, and they must never be collapsed into one claim.
-VERIFIED_ON_HARDWARE="on two GCE VMs 2026-09-28: guest boot on BOTH nodes, cloud-init, cross-node guest ping over a captured Geneve tunnel, Horizon login, cells v2, Placement, compute-add and re-run safety all PASSED"
+VERIFIED_ON_HARDWARE="historical 2026-09-28 GCE run on an earlier package set (NOT current acceptance; current tree is HOLD): guest boot on BOTH nodes, cloud-init, cross-node guest ping over captured Geneve, Horizon login, cells v2, Placement, compute-add, re-run safety PASSED"
 # The specific behaviours a container cannot settle. Printed verbatim wherever
 # the shell reports what it did, so that no reader has to infer it.
-UNVERIFIED_ITEMS="any physical-LAN path (br-ex has no NIC on GCE, so floating IPs were never routed off-host); live migration; volumes/Cinder; more than two nodes"
+UNVERIFIED_ITEMS="current tree HOLD (F-NEW-1, unfixed archive CVEs; audit B1/B2/M1); current-tree guest boot and dashboard acceptance; any physical-LAN path; live migration; volumes/Cinder; more than two nodes"
 
 # ---------------------------------------------------------------------------
 # paths
@@ -1230,8 +1231,9 @@ phase_memcached() {
 # ---------------------------------------------------------------------------
 # Keystone (identity)
 #
-# Packaging facts verified against Ubuntu 26.04 (keystone 2:29.0.0-0ubuntu1.2),
-# not assumed — see STEP2_KEYSTONE_EVIDENCE.md:
+# Packaging facts recorded from the 2026-09-28 Ubuntu 26.04 run (keystone 2:29.0.0-0ubuntu1.2
+# at that time; current archive has newer versions and the tree is HOLD),
+# not assumed — the dated step evidence is retained privately:
 #
 #   * The `keystone` binary package ships exactly one file:
 #     /etc/apache2/sites-available/keystone.conf. There is NO keystone
@@ -1608,8 +1610,9 @@ keystone_ready_for_registration() {
 # ---------------------------------------------------------------------------
 # Glance (image service)
 #
-# Packaging verified on Ubuntu 26.04 (glance 2:32.0.0-0ubuntu1), not assumed —
-# see STEP3_GLANCE_PLACEMENT_EVIDENCE.md:
+# Packaging facts recorded from the 2026-09-28 run (glance 2:32.0.0-0ubuntu1 at that time;
+# current archive has .2 and the tree is HOLD), not assumed —
+# the dated step evidence is retained privately:
 #   * Unlike Keystone, Glance DOES ship its own unit:
 #     /usr/lib/systemd/system/glance-api.service (User=glance, Group=glance).
 #     There is no Apache vhost for Glance at all.
@@ -1885,7 +1888,7 @@ placement_api_authenticated() {
 # OVN (network infrastructure)
 #
 # Packaging verified on Ubuntu 26.04, not assumed — see
-# STEP4_NEUTRON_OVN_EVIDENCE.md. openvswitch-switch 3.7.1-2, ovn-central and
+# the dated step evidence (retained privately). openvswitch-switch 3.7.1-2, ovn-central and
 # ovn-host 26.03.0-2:
 #   * `ovn-central.service` and `ovn-host.service` are oneshot wrappers whose
 #     ExecStart is /bin/true. They only pull real units in via Wants=:
@@ -2079,7 +2082,8 @@ ovn $(dpkg-query -W -f='${Version}' ovn-central 2>/dev/null || echo '?')"
 # ---------------------------------------------------------------------------
 # Neutron (networking API)
 #
-# Packaging verified on Ubuntu 26.04 (neutron 2:28.0.2-0ubuntu1):
+# Packaging facts recorded from the 2026-09-28 run (neutron 2:28.0.2-0ubuntu1; F-NEW-1 is
+# NOT fixed in the official package and the current tree is HOLD):
 #   * The API is served by Apache: the `neutron-api` package (NOT
 #     neutron-server) ships /etc/apache2/sites-available/neutron-api.conf with
 #     its own `Listen 9696` and WSGIScriptAlias to
@@ -2305,7 +2309,8 @@ API via apache2 on :${NEUTRON_PORT} (neutron-server ships no unit), plus $NEUTRO
 # ---------------------------------------------------------------------------
 # Nova (compute)
 #
-# Packaging verified on Ubuntu 26.04 (nova 3:33.0.0-0ubuntu3.1), by unpacking
+# Packaging facts recorded from the 2026-09-28 run (nova 3:33.0.0-0ubuntu3.1; current tree
+# HOLD, OSSA-2026-055/OSSN-0101 open in the archive), by unpacking
 # the .deb files rather than by analogy with the other services:
 #   * nova-api ships /etc/apache2/sites-available/nova-api.conf with its own
 #     `Listen 8774` and WSGIScriptAlias to /usr/bin/nova-api-wsgi, and its
@@ -2693,8 +2698,9 @@ phase_nova_compute() {
 # ---------------------------------------------------------------------------
 # Horizon (dashboard)
 #
-# Packaging verified on Ubuntu 26.04 (openstack-dashboard 4:25.7.1-0ubuntu1) by
-# unpacking the .deb files — see STEP6_HORIZON_RESOURCES_EVIDENCE.md:
+# Packaging facts recorded from the 2026-09-28 run (openstack-dashboard 4:25.7.1-0ubuntu1;
+# current tree HOLD, OSSA-2026-009/OSSN-0097 open in the archive) by
+# unpacking the .deb files — the dated step evidence is retained privately:
 #
 #   * `openstack-dashboard` ships exactly ONE file:
 #     /etc/apache2/conf-available/openstack-dashboard.conf. Note "conf-", not
@@ -2963,7 +2969,7 @@ SNIPEOF
         fi
     fi
     log_ok "dashboard login page served (HTTP 200) at http://${MGMT_IP}${HORIZON_PATH}/"
-    log_warn "a login PAGE is not a login. Signing in as admin has never been tested"
+    log_warn "a login PAGE is not a login. Admin sign-in was observed only in the historical 2026-09-28 run; current tree is HOLD"
     log_warn "  and stays a GCE acceptance item."
     phase_mark_done horizon
 }
@@ -3685,10 +3691,10 @@ EOF
     cat <<EOF
 
 ${C_YEL}${rule}${C_RESET}
-${C_YEL} ALL IMPLEMENTED PHASES RAN — ${C_RED}NOTHING HERE IS VERIFIED ON REAL HARDWARE${C_RESET}
+${C_YEL} ALL IMPLEMENTED PHASES RAN — ${C_RED}CURRENT TREE IS HOLD (see README)${C_RESET}
 ${C_YEL}${rule}${C_RESET}
  Implemented and run here : $IMPLEMENTED_PHASES
- Verified on real hardware: ${C_RED}$VERIFIED_ON_HARDWARE${C_RESET}
+ Historical 2026-09-28 GCE run (not current acceptance): ${C_RED}$VERIFIED_ON_HARDWARE${C_RESET}
 
  Up on this host: database, message queue, cache, Keystone identity, Glance,
  Placement, the Neutron networking API on ML2/OVN, Nova (API, conductor,
@@ -3907,7 +3913,8 @@ cmd_status() {
     echo "implemented, all-in-one : $IMPLEMENTED_PHASES"
     echo "implemented, compute-add: $COMPUTE_ADD_PHASES"
     echo "not implemented         : ${PENDING_PHASES:-nothing}"
-    echo "verified on hardware    : $VERIFIED_ON_HARDWARE"
+    echo "current status          : HOLD (F-NEW-1 and security fixes pending; see README)"
+    echo "verified on hardware    : historical 2026-09-28 only (NOT current acceptance): $VERIFIED_ON_HARDWARE"
     echo "still unverified        : $UNVERIFIED_ITEMS"
     echo
     echo "phase markers on THIS host:"
@@ -3936,10 +3943,10 @@ cmd_status() {
         echo "all-in-one: INCOMPLETE — missing: $incomplete"
         echo "            'all-in-one' exits 4 while any of these is missing."
     fi
-    echo "NOTE: no guest VM has been booted or verified by anything in this repository,"
-    echo "      and nobody has logged in to the dashboard. The provider bridge has no"
-    echo "      NIC attached and no address, so provider networks reach no physical"
-    echo "      LAN, and node-to-node Geneve is untested until a second node joins."
+    echo "NOTE: the 2026-09-28 GCE run (earlier package set) booted guests and logged in,"
+    echo "      but the CURRENT TREE IS HOLD: F-NEW-1 and several archive CVEs are open"
+    echo "      (audit B1/B2/M1). The provider bridge still has no NIC attached and no"
+    echo "      address, so provider networks reach no physical LAN."
     echo
     echo "identity:"
     printf '  %-16s %s\n' "keystone pkg" \
@@ -4021,15 +4028,14 @@ hagistack $HAGISTACK_VERSION — OpenStack deployment shell for Ubuntu Server 26
                   and runs — base layer, Keystone, Glance, Placement, OVS/OVN,
                   Neutron, Nova, Horizon, and the initial resources a guest
                   needs. Nothing is left as a stub.
-    verified    : $VERIFIED_ON_HARDWARE
-                  Container work proved syntax, configuration generation and
-                  re-run safety. It cannot prove any of:
-                    $UNVERIFIED_ITEMS
-                  Treat this as untested software until those are observed.
+    historical  : $VERIFIED_ON_HARDWARE
+                  The 2026-09-28 run was on an earlier package set; the CURRENT
+                  TREE IS HOLD (F-NEW-1 and several archive security fixes are
+                  still open; audit B1/B2/M1). See README.
+                  Still unverified: $UNVERIFIED_ITEMS
 
-  Every phase being implemented does NOT give you a working OpenStack. It gives
-  you one that has never been shown to work. The difference is the whole point
-  of the two labels above.
+  Every phase being implemented does NOT mean the current tree is accepted.
+  See the HOLD notice in README.md.
 
   See README.md in this directory.
 

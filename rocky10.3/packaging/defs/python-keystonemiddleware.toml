@@ -1,0 +1,45 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# Drafted by draft-def.py from rc4 RPM metadata and the upstream source; reviewed by hand.
+[source]
+name = "python-keystonemiddleware"
+project = "keystonemiddleware"
+version = "12.1.1"
+release = "1"
+tarball = "keystonemiddleware-12.1.1.tar.gz"
+sha256 = "93ed44a8bc7a8d6b4d5faf4a2c20519cd15119721ce262731a8579b092b730df"
+signing_key = "0x7f0f63951535b4d12d3fa55dece58d3984d688d7"
+license = "Apache-2.0"
+summary = "Middleware for OpenStack Identity"
+description = """
+Middleware for OpenStack Identity.
+
+The upstream keystonemiddleware 12.1.1 release, packaged by Hagistack.
+"""
+doc = "doc/source"
+check = "import"
+buildrequires = ["python3dist(sphinx)", "python3dist(openstackdocstheme)", "python3dist(oslo-config)", "python3dist(sphinxcontrib-apidoc)", "python3dist(sphinxcontrib-svg2pdfconverter)"]
+
+# Hagistack's changes to the upstream tree: written into %changelog and
+# HAGISTACK-CHANGES (installed in every binary package) by genspec.py.
+changelog_date = "Fri Dec 18 2026"
+changes = [
+  "doc/source/conf.py: the Sphinx extension sphinxcontrib.rsvgconverter is removed from the extension list (it is only for PDF output and not available on the builder). The HTML documentation in python-keystonemiddleware-doc is built from the edited file.",
+]
+# sphinxcontrib.rsvgconverter is only for PDF output and its module is not in the
+# builder repositories; the HTML build does not need it.
+prep_extra = ["sed -i \"/'sphinxcontrib.rsvgconverter',/d\" doc/source/conf.py"]
+[[package]]
+name = "python3-keystonemiddleware"
+kind = "python"
+modules = ["keystonemiddleware"]
+docs = ["README.rst"]
+licenses = ["LICENSE"]
+
+[[package]]
+name = "python-keystonemiddleware-doc"
+kind = "sphinx-html"
+summary = "Documentation for keystonemiddleware"
+description = """
+HTML documentation for keystonemiddleware, built from the upstream sources.
+"""
+docs = ["LICENSE"]

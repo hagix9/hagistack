@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-django-debreach"
+origin = "pypi"
+project = "django-debreach"
+version = "2.1.0"
+release = "1"
+epoch = 1
+tarball = "django-debreach-2.1.0.tar.gz"
+sha256 = "aeac9f43e0ea97830bed69cb309ad5746b5ed2b9dce733ac4c136c8e16a7d6e5"
+license = "BSD-2-Clause"
+summary = "BREACH attack mitigation for Django"
+description = """
+BREACH attack mitigation for Django.
+
+The upstream django-debreach 2.1.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-django-debreach"
+kind = "python"
+modules = ["debreach"]
+licenses = ["LICENSE"]

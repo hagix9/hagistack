@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-uhashring"
+origin = "pypi"
+project = "uhashring"
+version = "2.3"
+release = "1"
+epoch = 1
+tarball = "uhashring-2.3.tar.gz"
+sha256 = "9f76187e8d8e82f6e5519c995eef1f1bf44d4a5e0fc4fdd1219a044b10040612"
+license = "BSD-3-Clause"
+summary = "Consistent hashing implementation"
+description = """
+Consistent hashing implementation.
+
+The upstream uhashring 2.3 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-uhashring"
+kind = "python"
+modules = ["uhashring"]
+licenses = ["LICENSE"]

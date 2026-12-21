@@ -1,0 +1,40 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-django-compressor"
+origin = "pypi"
+project = "django-compressor"
+version = "4.7.0"
+release = "1"
+epoch = 1
+tarball = "django_compressor-4.7.0.tar.gz"
+sha256 = "c9fd24ef08c0525a9f65241d3b3154c0824d77e2de5e1d9d213b94496d0f4e03"
+license = "MIT"
+summary = "Django asset compression"
+description = """
+Django asset compression.
+
+The upstream django-compressor 4.7.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+# Rocky Linux 10.3 ships setuptools 69 for Python 3.12. django-compressor
+# 4.7.0's pyproject.toml declares setuptools>=77.0.3 and PEP 639 license
+# metadata. The equivalent table form builds with setuptools 69 and keeps the
+# same wheel metadata; no Python source code changes.
+changelog_date = "Sat Dec 19 2026"
+changes = [
+  "pyproject.toml is adjusted for the Rocky Linux 10.3 Python 3.12 build toolchain (setuptools 69): the build-system setuptools lower bound is relaxed, the PEP 639 license metadata is written in the equivalent table form, and the Django 6.0/6.1 classifiers (not in setuptools 69's trove list) are removed. The installed Python source code is unchanged.",
+]
+prep_extra = [
+  "sed -i -e 's/^requires = .*/requires = [\"setuptools\"]/' -e 's/^license = \"MIT\"$/license = { text = \"MIT\" }/' -e '/^license-files = /d' -e '/^  \"Framework :: Django :: 6\\.[01]\",$/d' pyproject.toml",
+  "grep -q '^requires = \\[\"setuptools\"\\]$' pyproject.toml",
+  "grep -q '^license = { text = \"MIT\" }$' pyproject.toml",
+  "! grep -q '^  \"Framework :: Django :: 6\\.[01]\",$' pyproject.toml",
+]
+
+[[package]]
+name = "python3-django-compressor"
+kind = "python"
+modules = ["compressor"]
+licenses = ["LICENSE"]

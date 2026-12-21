@@ -1,0 +1,46 @@
+# Hagistack pinned third-party RPM lock (P2-R1-C, revised P3-C, P3-D2).
+# Generated 2026-12-19 UTC.
+#
+# Scope: runtime RPMs required by Hagistack 2026.1 that are not provided by
+# Rocky Linux 10.3 or EPEL 10 and are NOT built as Hagistack's own RPMs from
+# packaging/defs/. P3-D2 removed the former 68 unsigned RDO EL10 Python RPMs:
+# 67 of them are now built from their pinned upstream sources by
+# packaging/defs/ (with P3-D2), and dibbler-client was removed as an unused
+# dependency (Neutron 28 removed its Dibbler integration). No unsigned RDO
+# runtime RPM remains in this lock, and no remote RDO repository is enabled on
+# nodes.
+#
+# The lock now has one trust class:
+#   * rabbitmq-official / erlang-official: upstream-published, OpenPGP-signed
+#     RPMs from the RabbitMQ project. Each entry pins the signing primary key
+#     fingerprint (signed:<FPR>) in addition to SHA-256, size and URL. The
+#     public keys are tracked in external-deps-keys/SIGNING-KEYS and checked by
+#     rpm_sigcheck.py before the local signed repository is enabled.
+#
+# The old EOL RDO rabbitmq closure (RabbitMQ 3.13.7 / Erlang OTP 26.2.5,
+# 19 unsigned RPMs) remains removed from the runtime lock. Those historical
+# bytes remain only in the private P3-B preservation archive, never installed
+# by this tree. RabbitMQ 3.13/OTP 26 are out of community/security support.
+#
+# rabbitmq-official:
+#   RabbitMQ 4.4.2 (released 2026-12-14; community support to 2027-07-31),
+#   GitHub release v4.4.2 asset rabbitmq-server-4.4.2-1.el8.noarch.rpm
+#   (RPM SHA-256 2960ad9bc02e23d8bca432f8ffc3c37520e3bc7e9a6e04cffb54bf0803b0aba7,
+#   27,101,864 bytes). Signed by primary key 0A9AF2115F4687BD29803A206B73A36E6026DFCA.
+# erlang-official:
+#   Erlang/OTP 29.2 (released 2026; security support to 2029-05), published
+#   in the RabbitMQ Erlang EL10 repository on Cloudsmith; RPM SHA-256
+#   ee59eaafac08a70b47bb5188d0aeaafae4fa8adf46d920455cb694cafcf2bd4f,
+#   23,673,667 bytes. Signed by primary key A16A42516F6A691BC1FF5621E495BB49CC4BBE5B.
+#   Note: RabbitMQ 4.4.2 RPM metadata targets el8 noarch and is documented by
+#   upstream for EL8/EL9/EL10; Erlang 29.2 is built for el10. Compatibility is
+#   verified on Rocky Linux 10.3 in the P3-C/P3-D acceptance evidence, not assumed.
+#
+# Rocky Linux and EPEL packages are NOT duplicated here: they come from their
+# signed distribution repositories with gpgcheck=1. RDO build-deps are
+# builder-only and are not enabled on nodes.
+#
+# fields: RPM <source> <name> <epoch:version-release> <arch> <sha256> <size> <url> <signature>
+# signature: signed:<primary-key-fingerprint>
+RPM erlang-official erlang 0:29.2-1.el10 x86_64 ee59eaafac08a70b47bb5188d0aeaafae4fa8adf46d920455cb694cafcf2bd4f 23673667 https://dl.cloudsmith.io/public/rabbitmq-dev/rabbitmq-erlang/rpm/el/10/x86_64/erlang-29.2-1.el10.x86_64.rpm signed:A16A42516F6A691BC1FF5621E495BB49CC4BBE5B
+RPM rabbitmq-official rabbitmq-server 0:4.4.2-1.el8 noarch 2960ad9bc02e23d8bca432f8ffc3c37520e3bc7e9a6e04cffb54bf0803b0aba7 27101864 https://github.com/rabbitmq/rabbitmq-server/releases/download/v4.4.2/rabbitmq-server-4.4.2-1.el8.noarch.rpm signed:0A9AF2115F4687BD29803A206B73A36E6026DFCA

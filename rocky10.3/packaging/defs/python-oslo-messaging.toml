@@ -1,0 +1,49 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# Drafted by draft-def.py from rc4 RPM metadata and the upstream source; reviewed by hand.
+[source]
+name = "python-oslo-messaging"
+project = "oslo.messaging"
+version = "17.3.2"
+release = "1"
+# Stage 6-5-R1: rebuilt with the change notice (and Hagistack doc logos where docs are built).
+changelog_date = "Fri Dec 18 2026"
+tarball = "oslo_messaging-17.3.2.tar.gz"
+sha256 = "d71a1b0fb727ce35dc6ea1ce57d7f9a9194a7bcc808cd849ebebd8d07525a866"
+signing_key = "0x7f0f63951535b4d12d3fa55dece58d3984d688d7"
+license = "Apache-2.0"
+summary = "Oslo Messaging API"
+description = """
+Oslo Messaging API.
+
+The upstream oslo.messaging 17.3.2 release, packaged by Hagistack.
+"""
+doc = "doc/source"
+check = "import"
+buildrequires = ["python3dist(sphinx)", "python3dist(openstackdocstheme)", "python3dist(stevedore)", "python3dist(oslo-config)"]
+
+[[package]]
+name = "python3-oslo-messaging"
+kind = "python"
+modules = ["oslo_messaging"]
+bin = ["oslo-messaging-send-notification"]
+bin_symlinks = { "oslo-messaging-send-notification-3" = "./oslo-messaging-send-notification" }
+docs = ["README.rst"]
+licenses = ["LICENSE"]
+
+[[package]]
+name = "python3-oslo-messaging-tests"
+kind = "python-tests"
+tests_path = "oslo_messaging/tests"
+summary = "Tests for oslo.messaging"
+description = """
+The upstream test suite of oslo.messaging.
+"""
+
+[[package]]
+name = "python-oslo-messaging-doc"
+kind = "sphinx-html"
+summary = "Documentation for oslo.messaging"
+description = """
+HTML documentation for oslo.messaging, built from the upstream sources.
+"""
+licenses = ["LICENSE"]

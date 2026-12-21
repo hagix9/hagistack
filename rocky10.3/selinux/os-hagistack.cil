@@ -1,0 +1,214 @@
+; Hagistack OpenStack SELinux policy for Rocky Linux 10.3.
+; Narrow policy for paths/domains not covered by selinux-policy-targeted 42.1.27.
+; The official domains are used: httpd_t, glance_api_t, nova_t (conductor and
+; scheduler), virtd_t (stock context for /usr/bin/nova-compute), virtlogd_t,
+; virtqemud_t, rabbitmq_t (via the versioned ExecStart in the unit drop-in),
+; neutron_t (via file contexts for the 2026.1 entrypoints), haproxy_t (OVN
+; metadata proxy in the ovnmeta namespace) and openvswitch_t (OVS plus OVN
+; northd/controller/ovsdb-server via file contexts).
+
+; WSGI APIs (Keystone, Neutron, Nova, Placement) run under httpd_t and create
+; private Python entrypoint caches under /var/lib/<service>/.cache. The type
+; is attached only to those .cache directories; httpd_t has no write/create
+; grant on the parent service state directories.
+(type hagistack_wsgi_cache_t)
+(roletype object_r hagistack_wsgi_cache_t)
+(typeattributeset file_type (hagistack_wsgi_cache_t))
+(filecon "/var/lib/keystone/\.cache(/.*)?" any (system_u object_r hagistack_wsgi_cache_t ((s0) (s0))))
+(filecon "/var/lib/neutron/\.cache(/.*)?" any (system_u object_r hagistack_wsgi_cache_t ((s0) (s0))))
+(filecon "/var/lib/nova/\.cache(/.*)?" any (system_u object_r hagistack_wsgi_cache_t ((s0) (s0))))
+(filecon "/var/lib/placement/\.cache(/.*)?" any (system_u object_r hagistack_wsgi_cache_t ((s0) (s0))))
+(allow httpd_t hagistack_wsgi_cache_t (dir (getattr open read search write add_name remove_name create rmdir)))
+(allow httpd_t hagistack_wsgi_cache_t (file (getattr open read write create ioctl append unlink)))
+; nova-conductor/scheduler are nova_t and also write their own Python
+; entrypoint cache under /var/lib/nova/.cache.
+(allow nova_t hagistack_wsgi_cache_t (dir (getattr open read search write add_name remove_name create rmdir)))
+(allow nova_t hagistack_wsgi_cache_t (file (getattr open read write create ioctl append unlink)))
+; Neutron 2026.1 daemons run in neutron_t and use /var/lib/neutron/.cache
+; (Python entrypoint/bytecode cache). The package units set
+; XDG_CACHE_HOME=/var/lib/neutron/.cache and the neutron sudoers entry keeps
+; it, so rootwrap/privsep helpers use the same private typed cache instead of
+; /root/.cache. The type is only on the private cache directories; no grant is
+; made on /var/lib/neutron itself.
+(allow neutron_t hagistack_wsgi_cache_t (dir (getattr open read search write add_name remove_name create rmdir)))
+(allow neutron_t hagistack_wsgi_cache_t (file (getattr open read write create ioctl append unlink)))
+
+; R3-R1 F-R3-RESUME-1: with use_queue_manager=true oslo.messaging names the
+; reply queue of every RPC call from a counter guarded by an external lock
+; (oslo_read_shm_<host>_<process>) in [oslo_concurrency] lock_path. nova-api
+; runs under httpd_t, and its lock_path /var/lib/nova/tmp is nova_var_lib_t,
+; which httpd_t may not write: every RPC call from the API (console output,
+; and the other call-type actions) failed with HTTP 500 and an AVC. nova-api
+; therefore gets its own lock directory with a dedicated type; httpd_t gets
+; lock-file access there only, and still no write on nova_var_lib_t.
+(type nova_api_lock_t)
+(roletype object_r nova_api_lock_t)
+(typeattributeset file_type (nova_api_lock_t))
+(filecon "/var/lib/nova/api-lock(/.*)?" any (system_u object_r nova_api_lock_t ((s0) (s0))))
+(allow httpd_t nova_api_lock_t (dir (getattr open read search write add_name remove_name)))
+(allow httpd_t nova_api_lock_t (file (getattr open read write create append lock unlink ioctl)))
+; Python's open() probes the lock file with TCGETS (isatty); only that ioctl
+; command is allowed (R3-R1 path B: 3 AVCs ioctlcmd=0x5401 with 1.0.0-4).
+(allowx httpd_t nova_api_lock_t (ioctl file (0x5401)))
+; R3-R1 OVN NB: the Neutron API (httpd_t) reaches the OVN northbound database
+; only through the dedicated Unix socket /run/ovn/ovnnb-neutron.sock
+; (openvswitch_var_run_t, root:neutron 0660); TCP 6641 is no longer used.
+(allow httpd_t openvswitch_var_run_t (dir (search getattr)))
+(allow httpd_t openvswitch_var_run_t (sock_file (getattr write open append)))
+(allow httpd_t openvswitch_t (unix_stream_socket (connectto)))
+
+; Placement API port 8778 has no dedicated type in the base policy.
+(type hagistack_placement_port_t)
+(roletype object_r hagistack_placement_port_t)
+(typeattributeset port_type (hagistack_placement_port_t))
+(portcon tcp 8778 (system_u object_r hagistack_placement_port_t ((s0) (s0))))
+
+; WSGI vhosts bind Keystone (5000), Nova (8774), Neutron (8775/9696) and
+; Placement (8778). Outbound connections use explicit port types instead of
+; the broad httpd_can_network_connect boolean: MariaDB, memcached, RabbitMQ,
+; and the OpenStack API ports needed between WSGI services.
+(allow httpd_t commplex_main_port_t (tcp_socket (name_bind)))
+(allow httpd_t osapi_compute_port_t (tcp_socket (name_bind)))
+(allow httpd_t neutron_port_t (tcp_socket (name_bind)))
+(allow httpd_t hagistack_placement_port_t (tcp_socket (name_bind)))
+(allow httpd_t mysqld_port_t (tcp_socket (name_connect)))
+(allow httpd_t memcache_port_t (tcp_socket (name_connect)))
+(allow httpd_t amqp_port_t (tcp_socket (name_connect)))
+(allow httpd_t commplex_main_port_t (tcp_socket (name_connect)))
+(allow httpd_t glance_port_t (tcp_socket (name_connect)))
+(allow httpd_t osapi_compute_port_t (tcp_socket (name_connect)))
+(allow httpd_t neutron_port_t (tcp_socket (name_connect)))
+(allow httpd_t hagistack_placement_port_t (tcp_socket (name_connect)))
+
+; Glance API connects to memcached; other peers are covered by the base
+; glance_api_t rules.
+(allow glance_api_t memcache_port_t (tcp_socket (name_connect)))
+
+; Erlang BEAM runtime needs executable memory. This is the only grant added for
+; RabbitMQ beyond the base rabbitmq_t domain; P3-E real-node acceptance showed
+; the denial without it. rabbitmq_t receives no dac_override or nsfs_t grant.
+(allow rabbitmq_t self (process (execmem)))
+
+; virtlogd creates, rotates and appends per-instance console.log under
+; /var/lib/nova (nova_var_lib_t), which is owned by the nova user; the root
+; daemon needs CAP_DAC_OVERRIDE to reach those nova-owned directories/files.
+(allow virtlogd_t self (capability (dac_override)))
+(allow virtlogd_t nova_var_lib_t (dir (search getattr open read write add_name create remove_name)))
+(allow virtlogd_t nova_var_lib_t (file (getattr open read write create append unlink)))
+
+; Rocky 10.3 modular libvirt runs virtqemud_t (not the old monolith): it
+; manages per-instance disks and console files under nova_var_lib_t and sets
+; the per-instance disk label to svirt_image_t.
+(allow virtqemud_t nova_var_lib_t (dir (search getattr open read write add_name remove_name create)))
+(allow virtqemud_t nova_var_lib_t (file (getattr open read write create unlink rename setattr relabelfrom relabelto ioctl lock append)))
+
+; R3 M-28: no unauthenticated TCP manager on 6640. OpenStack clients
+; (neutron metadata agent, nova-compute os-vif) connect to OVSDB through
+; dedicated Unix sockets under /run/openvswitch (root:neutron / root:nova,
+; mode 0660; Unix socket connect requires write permission on the socket
+; inode). neutron_t already gets openvswitch_stream_connect() from the base
+; quantum policy (Unix stream connectto + sock_file write on
+; openvswitch_var_run_t). nova-compute is /usr/bin/nova-compute =
+; virtd_exec_t (stock virt_supplementary.fc), so it runs in virtd_t, which
+; has no openvswitch grant in base policy; add the same narrow pattern for
+; virtd_t only.
+(allow virtd_t openvswitch_var_run_t (dir (search)))
+(allow virtd_t openvswitch_var_run_t (sock_file (getattr write open append)))
+(allow virtd_t openvswitch_t (unix_stream_socket (connectto)))
+ ; The ovsdb-server systemd drop-in runs /bin/bash (shell_exec_t), so
+; systemd's init_t enters initrc_t and chown/chmods the two sockets after
+; ovsdb-server (re)creates them.  Allow only getattr/setattr on the typed
+; openvswitch_var_run_t sockets (no write/open or other path access).
+(allow initrc_t openvswitch_var_run_t (dir (search getattr)))
+(allow initrc_t openvswitch_var_run_t (sock_file (getattr setattr)))
+
+; OVN northbound (6641) and southbound (6642) databases listen on the local
+; host and are reached over TCP by ovn-controller, the Neutron metadata agent
+; and the ovsdb-client child that Neutron WSGI runs in httpd_t. The base
+; policy labels 6634 openvswitch_port_t but not 6641/6642.
+(portcon tcp 6641 (system_u object_r openvswitch_port_t ((s0) (s0))))
+(portcon tcp 6642 (system_u object_r openvswitch_port_t ((s0) (s0))))
+(allow openvswitch_t openvswitch_port_t (tcp_socket (name_bind name_connect)))
+
+; During a 10.2 -> P3-E upgrade some legacy services still run in
+; unconfined_service_t while the now-confined OVN control script stops/starts
+; and scans /proc/<pid>; only directory getattr on those /proc entries is needed.
+(allow openvswitch_t unconfined_service_t (dir (getattr)))
+(allow httpd_t openvswitch_port_t (tcp_socket (name_connect)))
+(allow neutron_t openvswitch_port_t (tcp_socket (name_connect)))
+
+; os-brick probes /usr/sbin/iscsiadm when imported by API services.
+(allow httpd_t iscsid_exec_t (file (getattr open read)))
+(allow glance_api_t iscsid_exec_t (file (getattr open read)))
+
+; OVN northd/controller/database daemons have no dedicated domains in the
+; base selinux-policy-targeted. Run them in the official openvswitch_t domain
+; instead of unconfined_service_t: the OVN entry script and binaries are
+; openvswitch_exec_t, and OVN's small state/log/run/config paths use the
+; existing openvswitch_* types. Ports 6641/6642 are labeled
+; openvswitch_port_t below.
+(filecon "/usr/share/ovn/scripts/ovn-ctl" file (system_u object_r openvswitch_exec_t ((s0) (s0))))
+(filecon "/usr/bin/ovn-northd" file (system_u object_r openvswitch_exec_t ((s0) (s0))))
+(filecon "/usr/bin/ovn-controller" file (system_u object_r openvswitch_exec_t ((s0) (s0))))
+(filecon "/var/lib/ovn(/.*)?" any (system_u object_r openvswitch_var_lib_t ((s0) (s0))))
+(filecon "/run/ovn(/.*)?" any (system_u object_r openvswitch_var_run_t ((s0) (s0))))
+(filecon "/var/log/ovn(/.*)?" any (system_u object_r openvswitch_log_t ((s0) (s0))))
+(filecon "/etc/ovn(/.*)?" any (system_u object_r openvswitch_rw_t ((s0) (s0))))
+
+; Neutron daemons perform a read-only directory search on /etc/httpd during
+; startup (observed on P3-E acceptance); no file read/write is granted there.
+(allow neutron_t httpd_config_t (dir (search)))
+
+; Python multiprocessing semaphores are created under /dev/shm (tmpfs_t).
+; Only the operations sem_open/sem_wait/sem_unlink need are allowed for
+; neutron_t on regular files already labeled tmpfs_t.
+(allow neutron_t tmpfs_t (file (create open getattr read write map link unlink)))
+
+; oslo.privsep creates a private temporary directory and Unix socket
+; (privsep.sock, labeled neutron_tmp_t) for the rootwrap helper channel.
+(allow neutron_t neutron_tmp_t (sock_file (create open getattr setattr read write unlink)))
+
+; The privsep helper is launched through `sudo neutron-rootwrap` from the
+; neutron_t daemon (rootwrap execs a neutron-labeled wrapper without a domain
+; change); allow the wrapper itself and nothing broader.
+(allow neutron_t neutron_exec_t (file (execute execute_no_trans getattr open read map)))
+
+; The rootwrap/privsep helper runs as uid 0 in neutron_t and must reach the
+; caller's 0700 private directory under /tmp (CAP_DAC_OVERRIDE). Its Python
+; entrypoint cache is redirected to /var/lib/neutron/.cache (hagistack_wsgi_cache_t)
+; via XDG_CACHE_HOME, so no cross-user cache_home_t access is needed.
+(allow neutron_t self (capability (dac_override)))
+
+; Rootwrap's `ip netns exec` opens namespace descriptors under /run/netns
+; (nsfs_t); open/read is needed, and namespace teardown unmounts the nsfs
+; bind mount. P3-E real-node acceptance showed both denials.
+(allow neutron_t nsfs_t (file (getattr open read)))
+(allow neutron_t nsfs_t (filesystem (unmount)))
+
+; The OVN metadata agent starts haproxy inside the ovnmeta namespace in the
+; official haproxy_t domain. haproxy reads its generated config under
+; /var/lib/neutron/ovn-metadata-proxy, writes its pidfile under
+; /var/lib/neutron/external/pids (both neutron_var_lib_t; dac_override is
+; needed because those paths are owned by neutron), and connects to the
+; neutron_t metadata_proxy Unix socket.
+(allow haproxy_t self (capability (dac_override)))
+(allow haproxy_t neutron_var_lib_t (dir (search getattr open read write add_name remove_name create)))
+(allow haproxy_t neutron_var_lib_t (file (getattr open read write create ioctl unlink)))
+(allow haproxy_t neutron_var_lib_t (sock_file (getattr open read write ioctl)))
+(allow haproxy_t neutron_t (unix_stream_socket (connectto)))
+
+; The metadata agent stops/restarts its haproxy process through rootwrap's kill
+; helper (running in neutron_t), so it needs signal permission on haproxy_t.
+(allow neutron_t haproxy_t (process (signal)))
+
+; On service stop/reboot the sudo/rootwrap-daemon children can be reparented
+; to PID 1 and sudo calls getpgid(1); only that read-only group query is granted.
+(allow neutron_t init_t (process (getpgid)))
+
+; Neutron 2026.1 added these entrypoints; the base policy only knows older
+; neutron-* names. Label them neutron_exec_t so systemd transitions them to
+; the official neutron_t domain instead of unconfined_service_t.
+(filecon "/usr/bin/neutron-rpc-server" file (system_u object_r neutron_exec_t ((s0) (s0))))
+(filecon "/usr/bin/neutron-periodic-workers" file (system_u object_r neutron_exec_t ((s0) (s0))))
+(filecon "/usr/bin/neutron-ovn-maintenance-worker" file (system_u object_r neutron_exec_t ((s0) (s0))))
+(filecon "/usr/bin/neutron-ovn-metadata-agent" file (system_u object_r neutron_exec_t ((s0) (s0))))

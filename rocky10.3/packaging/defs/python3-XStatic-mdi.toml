@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-mdi"
+origin = "pypi"
+project = "XStatic-mdi"
+version = "1.6.50.2"
+release = "1"
+epoch = 1
+tarball = "XStatic-mdi-1.6.50.2.tar.gz"
+sha256 = "be1005af7a593b0b3a349aadb05e4160ea65894248a47b246c6658345e2f10c1"
+license = "OFL-1.1"
+summary = "Material Design Icons 1.6.50.2 (XStatic packaging standard)"
+description = """
+Material Design Icons 1.6.50.2 (XStatic packaging standard).
+
+The upstream XStatic-mdi 1.6.50.2 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-mdi.txt", sha256 = "04ca908aa84d99b097bfd11ba5db003fd6b42082f2be2b879bd4bdc74ff3af49" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-mdi"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["mdi-common", "mdi-fonts"]
+licenses = ["LICENSE-xstatic-mdi.txt"]

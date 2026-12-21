@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-flask-restful"
+origin = "pypi"
+project = "Flask-RESTful"
+version = "0.3.10"
+release = "1"
+epoch = 1
+tarball = "Flask-RESTful-0.3.10.tar.gz"
+sha256 = "fe4af2ef0027df8f9b4f797aba20c5566801b6ade995ac63b588abf1a59cec37"
+license = "BSD-3-Clause"
+summary = "Flask extension for building REST APIs"
+description = """
+Flask extension for building REST APIs.
+
+The upstream Flask-RESTful 0.3.10 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-flask-restful"
+kind = "python"
+modules = ["flask_restful"]
+licenses = ["LICENSE"]

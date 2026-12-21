@@ -1,0 +1,668 @@
+From 248be432edf2121670be3660428cbc8a47635fbd Mon Sep 17 00:00:00 2001
+From: Abhishek Kekane <akekane@redhat.com>
+Date: Tue, 7 Jul 2026 06:37:32 +0000
+Subject: [PATCH 3/6] Block restricted addresses in web-download import URIs
+
+Reject import URIs targeting loopback, link-local, private, reserved,
+multicast, or unspecified addresses unless the host is listed in
+allowed_hosts. Also reject hostnames that resolve to those addresses.
+
+Closes-Bug: #2158998
+SecurityImpact
+
+Assisted-By: Cursor (claude-4.5-sonnet)
+Change-Id: I49c926fdeeac75f72e19dbf8c2124b46a1f12f37
+Signed-off-by: Abhishek Kekane <akekane@redhat.com>
+Signed-off-by: Brian Rosmaita <rosmaita.fossdev@gmail.com>
+(cherry picked from commit 2a2d51f606807428240215117fea358c98788b84)
+Conflicts:
+  glance/tests/functional/v2/test_image_decompression.py
+  glance/tests/functional/v2/test_parallel_store_import.py
+  glance/tests/unit/common/test_utils.py
+  glance/tests/unit/v2/test_tasks_resource.py
+(cherry picked from commit 0524e49452251b0ee8c9057e4687c40658bbf31a)
+---
+ .../admin/interoperable-image-import.rst      | 25 ++++++--
+ glance/common/utils.py                        | 43 +++++++++++++
+ .../functional/v2/test_image_decompression.py |  6 +-
+ glance/tests/functional/v2/test_images.py     | 24 ++++++++
+ .../functional/v2/test_multi_store_images.py  |  6 ++
+ .../flows/plugins/test_image_conversion.py    |  2 +-
+ .../plugins/test_inject_image_metadata.py     |  2 +-
+ .../tests/unit/async_/flows/test_convert.py   |  2 +-
+ .../unit/async_/flows/test_glance_download.py | 15 +++--
+ glance/tests/unit/async_/flows/test_import.py |  2 +-
+ .../unit/async_/flows/test_introspect.py      |  2 +-
+ glance/tests/unit/async_/test_async.py        |  2 +-
+ .../unit/async_/test_taskflow_executor.py     |  6 +-
+ .../unit/common/scripts/test_scripts_utils.py |  9 ++-
+ glance/tests/unit/common/test_utils.py        | 61 ++++++++++++++-----
+ glance/tests/unit/v2/test_tasks_resource.py   |  9 ++-
+ .../notes/bug-2158998-a3c7d1e9f2b4a806.yaml   | 23 +++++++
+ 17 files changed, 197 insertions(+), 42 deletions(-)
+ create mode 100644 releasenotes/notes/bug-2158998-a3c7d1e9f2b4a806.yaml
+
+diff --git a/doc/source/admin/interoperable-image-import.rst b/doc/source/admin/interoperable-image-import.rst
+index 0f4ed95b..aa9f3fb9 100644
+--- a/doc/source/admin/interoperable-image-import.rst
++++ b/doc/source/admin/interoperable-image-import.rst
+@@ -225,9 +225,15 @@ Validation of a URI happens as follows:
+ 
+    a. missing hostname: reject
+    b. If there's a whitelist, and the host is not in it: reject.  Otherwise,
+-      skip c and continue on to 3.
++      skip c and d and continue on to 3.
+    c. If there's a blacklist, and the host is in it: reject.
+ 
++   d. Unless the host is listed in ``allowed_hosts``, reject URIs that
++      target loopback or link-local IP addresses (for example
++      ``127.0.0.1`` or cloud metadata at ``169.254.169.254``). Hostnames
++      that resolve to any of those address types are also rejected.
++      Private RFC1918 addresses are not blocked by this check.
++
+ 3. If there's a port in the URI, the port is checked.
+ 
+    a. If there's a whitelist, and the port is not in it: reject.  Otherwise,
+@@ -254,10 +260,21 @@ settings for these options:
+ * ``allowed_ports`` - ``[80, 443]``
+ * ``disallowed_ports`` - empty list
+ 
++In addition to the host allow/deny lists above, Glance always rejects
++import URIs that target loopback or link-local IP addresses unless the
++host is explicitly listed in ``allowed_hosts``. Hostnames that resolve
++to any of those address types are also rejected. Private RFC1918
++addresses (for example ``10.0.0.0/8`` or ``192.168.0.0/16``) are not
++blocked by default.
++
+ Thus if you use the defaults, end users will only be able to access URIs
+-using the http or https scheme.  The only ports users will be able to specify
+-are 80 and 443.  (Users do not have to specify a port, but if they do, it must
+-be either 80 or 443.)
++using the http or https scheme. The only ports users will be able to
++specify are 80 and 443.  (Users do not have to specify a port, but if
++they do, it must be either 80 or 443.) Loopback and link-local
++destinations remain blocked unless listed in ``allowed_hosts``.
++
++To permit imports from loopback or link-local image sources, add the
++trusted hostnames or IP addresses to ``allowed_hosts``.
+ 
+ .. note::
+    The **glance-image-import.conf** is an optional file.  You can find an
+diff --git a/glance/common/utils.py b/glance/common/utils.py
+index f2dc6c12..fc0f618e 100644
+--- a/glance/common/utils.py
++++ b/glance/common/utils.py
+@@ -186,6 +186,44 @@ def normalize_hostname(host):
+     return host
+ 
+ 
++def _is_restricted_import_host(normalized_host):
++    """Return True if host is or resolves to a restricted address.
++
++    Blocks loopback and link-local addresses (including cloud metadata
++    endpoints such as 169.254.169.254). Private RFC1918 ranges are not
++    blocked so private clouds can import from internal hosts. IPv4-mapped
++    IPv6 addresses are checked against the embedded IPv4 address. For
++    hostnames, any resolved address that is restricted causes rejection
++    (fail closed on DNS errors).
++    """
++    try:
++        addresses = [ipaddress.ip_address(normalized_host)]
++    except ValueError:
++        testhost = normalized_host if normalized_host.endswith('.') else (
++            normalized_host + '.')
++        try:
++            addresses = []
++            for result in socket.getaddrinfo(testhost, None):
++                ip = result[4][0]
++                if not ip:
++                    return True
++                if '%' in ip:
++                    ip = ip.split('%', 1)[0]
++                try:
++                    addresses.append(ipaddress.ip_address(ip))
++                except ValueError:
++                    return True
++        except socket.gaierror:
++            return True
++
++    for addr in addresses:
++        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
++            addr = addr.ipv4_mapped
++        if addr.is_loopback or addr.is_link_local:
++            return True
++    return False
++
++
+ def validate_import_uri(uri):
+     """Validate requested uri for Image Import web-download.
+ 
+@@ -231,6 +269,11 @@ def validate_import_uri(uri):
+             normalized_host in bl_hosts):
+         return False
+ 
++    host_is_whitelisted = bool(wl_hosts and normalized_host in wl_hosts)
++    if not host_is_whitelisted and _is_restricted_import_host(
++            normalized_host):
++        return False
++
+     if port and ((wl_ports and port not in wl_ports) or
+                  port in bl_ports):
+         return False
+diff --git a/glance/tests/functional/v2/test_image_decompression.py b/glance/tests/functional/v2/test_image_decompression.py
+index d70d27b8..0086ee23 100644
+--- a/glance/tests/functional/v2/test_image_decompression.py
++++ b/glance/tests/functional/v2/test_image_decompression.py
+@@ -227,7 +227,8 @@ class TestImageDecompression(functional.SynchronousAPIBase):
+     def test_decompress_gzip_with_web_download(self):
+         """Test GZIP decompression during web-download import."""
+         self.config(allowed_ports=[], group='import_filtering_opts')
+-        self.start_server()
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
++        self.start_server(enable_cache=False)
+ 
+         original_content = b'Y' * 15000
+         compressed_file = self._create_gzip_file(original_content)
+@@ -306,7 +307,8 @@ class TestImageDecompression(functional.SynchronousAPIBase):
+     def test_decompress_zip_with_web_download(self):
+         """Test ZIP decompression during web-download import."""
+         self.config(allowed_ports=[], group='import_filtering_opts')
+-        self.start_server()
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
++        self.start_server(enable_cache=False)
+ 
+         original_content = b'W' * 12000
+         zip_file = self._create_zip_file(original_content)
+diff --git a/glance/tests/functional/v2/test_images.py b/glance/tests/functional/v2/test_images.py
+index 5a2c5252..76af969e 100644
+--- a/glance/tests/functional/v2/test_images.py
++++ b/glance/tests/functional/v2/test_images.py
+@@ -460,6 +460,7 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+ 
+     def test_image_import_using_web_download(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+ 
+         # Initial checks: Image list should be empty
+@@ -504,6 +505,8 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+     def test_web_download_redirect_validation(self):
+         """Test that redirect destinations are validated."""
+         self.config(allowed_ports=[80], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'],
++                    group='import_filtering_opts')
+         self.config(disallowed_hosts=['127.0.0.1'],
+                     group='import_filtering_opts')
+         self.start_server()
+@@ -553,6 +556,26 @@ class TestImagesSingleStore(functional.SynchronousAPIBase):
+         # Clean up
+         self.api_methods.delete_image(image_id)
+ 
++    def test_web_download_blocks_restricted_hosts(self):
++        """Test that restricted addresses are rejected at import time."""
++        self.start_server()
++
++        image_id = self.api_methods.create_and_verify_image(
++            name='ssrf-test', type='kernel',
++            disk_format='aki', container_format='aki')
++
++        data = {'method': {
++            'name': 'web-download',
++            'uri': 'http://169.254.169.254/latest/meta-data/'
++        }}
++        path = f'/v2/images/{image_id}/import'
++        headers = self.api_methods._headers(
++            {'content-type': 'application/json', 'X-Roles': 'admin'})
++        response = self.api_post(path, headers=headers, json=data)
++        self.assertEqual(http.BAD_REQUEST, response.status_code)
++
++        self.api_methods.delete_image(image_id)
++
+     def test_web_download_ip_normalization(self):
+         """Test that encoded IP addresses are normalized and blocked."""
+         self.config(allowed_ports=[80], group='import_filtering_opts')
+@@ -3228,6 +3251,7 @@ class TestCopyImagePermissions(functional.SynchronousAPIBase):
+ 
+     def start_server(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         with mock.patch.object(policy, 'Enforcer') as mock_enf:
+             mock_enf.return_value = self.policy
+             super().start_server()
+diff --git a/glance/tests/functional/v2/test_multi_store_images.py b/glance/tests/functional/v2/test_multi_store_images.py
+index 44c5b1fd..cdea885a 100644
+--- a/glance/tests/functional/v2/test_multi_store_images.py
++++ b/glance/tests/functional/v2/test_multi_store_images.py
+@@ -177,6 +177,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+ 
+     def test_image_import_using_web_download(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+ 
+         # Image list should be empty
+@@ -229,6 +230,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+ 
+     def test_image_import_using_web_download_different_backend(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+ 
+         # Image list should be empty
+@@ -288,6 +290,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+ 
+     def test_image_import_multi_stores(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+ 
+         # Image list should be empty
+@@ -346,6 +349,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+ 
+     def test_copy_image_lifecycle(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+ 
+         # Image list should be empty
+@@ -460,6 +464,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+         # should delete the data from only stores to which it is
+         # copied and not from the existing stores.
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+         # Image list should be empty
+         self.start_server()
+@@ -606,6 +611,7 @@ class TestImagesMultipleBackend(functional.SynchronousAPIBase):
+ 
+     def test_image_import_multi_stores_specifying_all_stores(self):
+         self.config(allowed_ports=[], group='import_filtering_opts')
++        self.config(allowed_hosts=['localhost'], group='import_filtering_opts')
+         self.start_server()
+         # Image list should be empty
+         self.start_server()
+diff --git a/glance/tests/unit/async_/flows/plugins/test_image_conversion.py b/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
+index abe43950..3e76c939 100644
+--- a/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
++++ b/glance/tests/unit/async_/flows/plugins/test_image_conversion.py
+@@ -70,7 +70,7 @@ class TestConvertImageTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.raw",
++            "import_from": "http://93.184.216.34/image.raw",
+             "import_from_format": "raw",
+             "image_properties": {'disk_format': 'raw',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py b/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
+index c62025b9..ac2ed2ee 100644
+--- a/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
++++ b/glance/tests/unit/async_/flows/plugins/test_inject_image_metadata.py
+@@ -65,7 +65,7 @@ class TestInjectImageMetadataTask(test_utils.BaseTestCase):
+         self.img_repo.get.return_value = self.image
+ 
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.qcow2",
++            "import_from": "http://93.184.216.34/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_convert.py b/glance/tests/unit/async_/flows/test_convert.py
+index e12c4fe4..6dba5d4e 100644
+--- a/glance/tests/unit/async_/flows/test_convert.py
++++ b/glance/tests/unit/async_/flows/test_convert.py
+@@ -56,7 +56,7 @@ class TestImportTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.raw",
++            "import_from": "http://93.184.216.34/image.raw",
+             "import_from_format": "raw",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_glance_download.py b/glance/tests/unit/async_/flows/test_glance_download.py
+index b83aaaee..a2ab914a 100644
+--- a/glance/tests/unit/async_/flows/test_glance_download.py
++++ b/glance/tests/unit/async_/flows/test_glance_download.py
+@@ -77,7 +77,8 @@ class TestGlanceDownloadTask(test_utils.BaseTestCase):
+     @mock.patch.object(filesystem.Store, 'add')
+     @mock.patch('glance.async_.utils.get_glance_endpoint')
+     def test_glance_download(self, mock_gge, mock_add, mock_getaddrinfo):
+-        mock_getaddrinfo.return_value = [('', '', '', '', ('', 80))]
++        mock_getaddrinfo.return_value = [
++            ('', '', '', '', ('93.184.216.34', 80))]
+         mock_gge.return_value = 'https://other.cloud.foo/image'
+         glance_download_task = glance_download._DownloadGlanceImage(
+             self.context, self.task.task_id, self.task_type,
+@@ -105,7 +106,8 @@ class TestGlanceDownloadTask(test_utils.BaseTestCase):
+     @mock.patch('glance.async_.utils.get_glance_endpoint')
+     def test_glance_download_failed(self, mock_gge, mock_add,
+                                     mock_getaddrinfo):
+-        mock_getaddrinfo.return_value = [('', '', '', '', ('', 80))]
++        mock_getaddrinfo.return_value = [
++            ('', '', '', '', ('93.184.216.34', 80))]
+         mock_gge.return_value = 'https://other.cloud.foo/image'
+         glance_download_task = glance_download._DownloadGlanceImage(
+             self.context, self.task.task_id, self.task_type,
+@@ -145,7 +147,8 @@ class TestGlanceDownloadTask(test_utils.BaseTestCase):
+     @mock.patch('glance.async_.utils.get_glance_endpoint')
+     def test_glance_download_size_mismatch(self, mock_gge, mock_add,
+                                            mock_getaddrinfo):
+-        mock_getaddrinfo.return_value = [('', '', '', '', ('', 80))]
++        mock_getaddrinfo.return_value = [
++            ('', '', '', '', ('93.184.216.34', 80))]
+         mock_gge.return_value = 'https://other.cloud.foo/image'
+         glance_download_task = glance_download._DownloadGlanceImage(
+             self.context, self.task.task_id, self.task_type,
+@@ -193,7 +196,8 @@ class TestGlanceDownloadTask(test_utils.BaseTestCase):
+                                                  mock_request,
+                                                  mock_getaddrinfo):
+         """Test redirect destinations are validated during image download."""
+-        mock_getaddrinfo.return_value = [('', '', '', '', ('', 80))]
++        mock_getaddrinfo.return_value = [
++            ('', '', '', '', ('93.184.216.34', 80))]
+         mock_gge.return_value = 'https://other.cloud.foo/image'
+         glance_download_task = glance_download._DownloadGlanceImage(
+             self.context, self.task.task_id, self.task_type,
+@@ -226,7 +230,8 @@ class TestGlanceDownloadTask(test_utils.BaseTestCase):
+     def test_glance_download_uses_safe_redirect_handler(
+             self, mock_gge, mock_request, mock_add, mock_getaddrinfo):
+         """Test that SafeRedirectHandler is used and allows valid execution."""
+-        mock_getaddrinfo.return_value = [('', '', '', '', ('', 80))]
++        mock_getaddrinfo.return_value = [
++            ('', '', '', '', ('93.184.216.34', 80))]
+         mock_gge.return_value = 'https://other.cloud.foo/image'
+         glance_download_task = glance_download._DownloadGlanceImage(
+             self.context, self.task.task_id, self.task_type,
+diff --git a/glance/tests/unit/async_/flows/test_import.py b/glance/tests/unit/async_/flows/test_import.py
+index 59c34fc1..2f813207 100644
+--- a/glance/tests/unit/async_/flows/test_import.py
++++ b/glance/tests/unit/async_/flows/test_import.py
+@@ -77,7 +77,7 @@ class TestImportTask(test_utils.BaseTestCase):
+                                                 container_format='bare')
+ 
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.qcow2",
++            "import_from": "http://93.184.216.34/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+diff --git a/glance/tests/unit/async_/flows/test_introspect.py b/glance/tests/unit/async_/flows/test_introspect.py
+index b2f68dd2..2d074c3b 100644
+--- a/glance/tests/unit/async_/flows/test_introspect.py
++++ b/glance/tests/unit/async_/flows/test_introspect.py
+@@ -37,7 +37,7 @@ class TestImportTask(test_utils.BaseTestCase):
+         super(TestImportTask, self).setUp()
+         self.task_factory = domain.TaskFactory()
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.qcow2",
++            "import_from": "http://93.184.216.34/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": mock.sentinel.image_properties
+         }
+diff --git a/glance/tests/unit/async_/test_async.py b/glance/tests/unit/async_/test_async.py
+index 4a205598..8c057720 100644
+--- a/glance/tests/unit/async_/test_async.py
++++ b/glance/tests/unit/async_/test_async.py
+@@ -132,7 +132,7 @@ class TestImportTaskFlow(test_utils.BaseTestCase):
+         import_req = {
+             'method': {
+                 'name': 'web-download',
+-                'uri': 'http://198.51.100.1/image.qcow2'
++                'uri': 'http://93.184.216.34/image.qcow2'
+             }
+         }
+ 
+diff --git a/glance/tests/unit/async_/test_taskflow_executor.py b/glance/tests/unit/async_/test_taskflow_executor.py
+index b302491a..9c9e1cb1 100644
+--- a/glance/tests/unit/async_/test_taskflow_executor.py
++++ b/glance/tests/unit/async_/test_taskflow_executor.py
+@@ -55,7 +55,7 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+         self.image_factory = mock.Mock()
+ 
+         task_input = {
+-            "import_from": "http://198.51.100.1/image.qcow2",
++            "import_from": "http://93.184.216.34/image.qcow2",
+             "import_from_format": "qcow2",
+             "image_properties": {'disk_format': 'qcow2',
+                                  'container_format': 'bare'}
+@@ -81,7 +81,7 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+ 
+         self._addrinfo_patcher = mock.patch(
+             'glance.common.utils.socket.getaddrinfo',
+-            return_value=[(None, None, None, None, ('203.0.113.1', 80))])
++            return_value=[(None, None, None, None, ('93.184.216.34', 80))])
+         self._addrinfo_patcher.start()
+         self.addCleanup(self._addrinfo_patcher.stop)
+ 
+@@ -148,7 +148,7 @@ class TestTaskExecutor(test_utils.BaseTestCase):
+                          'image_factory': self.image_factory,
+                          'backend': None,
+                          'admin_repo': admin_repo,
+-                         'uri': 'http://198.51.100.1/image.qcow2'})
++                         'uri': 'http://93.184.216.34/image.qcow2'})
+ 
+     @mock.patch('stevedore.driver.DriverManager')
+     @mock.patch.object(taskflow_executor, 'LOG')
+diff --git a/glance/tests/unit/common/scripts/test_scripts_utils.py b/glance/tests/unit/common/scripts/test_scripts_utils.py
+index 57c16e0b..bd5e8b92 100644
+--- a/glance/tests/unit/common/scripts/test_scripts_utils.py
++++ b/glance/tests/unit/common/scripts/test_scripts_utils.py
+@@ -13,6 +13,7 @@
+ #    License for the specific language governing permissions and limitations
+ #    under the License.
+ 
++import socket
+ from unittest import mock
+ import urllib
+ import urllib.error
+@@ -157,7 +158,8 @@ class TestScriptsUtils(test_utils.BaseTestCase):
+     @mock.patch('glance.common.utils.socket.getaddrinfo')
+     def test_validate_legacy_import_from_uri_ok(self, mock_getaddrinfo):
+         mock_getaddrinfo.return_value = [
+-            (None, None, None, None, ('203.0.113.1', 80))]
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('93.184.216.34', 80))]
+         uri = 'http://example.com/img'
+         self.assertEqual(
+             uri, script_utils.validate_legacy_import_from_uri(uri))
+@@ -166,10 +168,7 @@ class TestScriptsUtils(test_utils.BaseTestCase):
+     def test_validate_legacy_import_from_uri_filtered(self, mock_getaddrinfo):
+         mock_getaddrinfo.return_value = [
+             (None, None, None, None, ('127.0.0.1', 80))]
+-        self.config(disallowed_hosts=['127.0.0.1'],
+-                    group='import_filtering_opts')
+-        self.config(allowed_ports=[80],
+-                    group='import_filtering_opts')
++        self.config(allowed_ports=[80], group='import_filtering_opts')
+         self.assertRaises(exception.Invalid,
+                           script_utils.validate_legacy_import_from_uri,
+                           'http://127.0.0.1:80/x')
+diff --git a/glance/tests/unit/common/test_utils.py b/glance/tests/unit/common/test_utils.py
+index ee6239e1..d8341025 100644
+--- a/glance/tests/unit/common/test_utils.py
++++ b/glance/tests/unit/common/test_utils.py
+@@ -956,7 +956,15 @@ class EvaluateFilterOpTestCase(test_utils.BaseTestCase):
+ 
+ class ImportURITestCase(test_utils.BaseTestCase):
+ 
+-    def test_validate_import_uri(self):
++    @mock.patch("glance.common.utils.socket.getaddrinfo")
++    def test_validate_import_uri(self, mock_getaddrinfo):
++        # This avoid internet access in validate_import_uri()
++        # (ie: DNS resolution of foo.com)
++        mock_getaddrinfo.return_value = [
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('93.184.216.34', 80))
++        ]
++
+         self.assertTrue(utils.validate_import_uri("http://foo.com"))
+ 
+         self.config(allowed_schemes=['http'],
+@@ -985,7 +993,15 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                     group='import_filtering_opts')
+         self.assertFalse(utils.validate_import_uri("http://localhost:8484"))
+ 
+-    def test_ignored_filtering_options(self):
++    @mock.patch("glance.common.utils.socket.getaddrinfo")
++    def test_ignored_filtering_options(self, mock_getaddrinfo):
++        # This avoid internet access in validate_import_uri()
++        # (ie: DNS resolution of foo.com)
++        mock_getaddrinfo.return_value = [
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('93.184.216.34', 80))
++        ]
++
+         LOG = logging.getLogger('glance.common.utils')
+         with mock.patch.object(LOG, 'debug') as mock_run:
+             self.config(allowed_schemes=['https', 'ftp'],
+@@ -1019,12 +1035,13 @@ class ImportURITestCase(test_utils.BaseTestCase):
+ 
+     def test_validate_import_uri_ip_rejection(self):
+         """Test that encoded IP addresses are rejected (not normalized)."""
+-        # Test that standard IP is blocked when in blacklist
+-        self.config(disallowed_hosts=['127.0.0.1'],
+-                    group='import_filtering_opts')
+-        self.config(allowed_ports=[80],
+-                    group='import_filtering_opts')
++        self.config(allowed_ports=[80], group='import_filtering_opts')
++        # Loopback and link-local addresses are blocked by default
+         self.assertFalse(utils.validate_import_uri("http://127.0.0.1:80/"))
++        self.assertFalse(utils.validate_import_uri("http://169.254.169.254/"))
++        # Private RFC1918 addresses are allowed by default
++        self.assertTrue(utils.validate_import_uri("http://10.0.0.1/"))
++        self.assertTrue(utils.validate_import_uri("http://192.168.1.1/"))
+ 
+         # Test that encoded IP (decimal) is rejected
+         result = utils.validate_import_uri("http://2130706433:80/")
+@@ -1035,7 +1052,7 @@ class ImportURITestCase(test_utils.BaseTestCase):
+         self.assertFalse(utils.validate_import_uri("http://10.1:80/"))
+         self.assertFalse(utils.validate_import_uri("http://192.168.1:80/"))
+ 
+-        # Test with allowed host - encoded IP should still be rejected
++        # Test with allowed host - loopback may be allowed via whitelist
+         self.config(disallowed_hosts=[],
+                     group='import_filtering_opts')
+         self.config(allowed_hosts=['127.0.0.1'],
+@@ -1165,7 +1182,16 @@ class ImportURITestCase(test_utils.BaseTestCase):
+         self.assertFalse(
+             utils.validate_import_uri("http://[::1]:80/"))
+ 
+-        # Test that IPv6 address not in blacklist is allowed
++        # Test that IPv6 localhost is blocked by default
++        self.config(disallowed_hosts=[],
++                    group='import_filtering_opts')
++        self.config(allowed_hosts=[],
++                    group='import_filtering_opts')
++        self.config(allowed_ports=[80],
++                    group='import_filtering_opts')
++        self.assertFalse(utils.validate_import_uri("http://[::1]:80/"))
++
++        # Test that IPv6 address not in blacklist is allowed when whitelisted
+         self.config(disallowed_hosts=[],
+                     group='import_filtering_opts')
+         self.config(allowed_hosts=['2001:db8::1'],
+@@ -1181,18 +1207,25 @@ class ImportURITestCase(test_utils.BaseTestCase):
+                     group='import_filtering_opts')
+         self.config(allowed_ports=[80],
+                     group='import_filtering_opts')
+-        # IPv6 localhost should pass if not in blacklist (no whitelist)
+-        # The fix ensures IPv6 is normalized and can be blacklisted separately
++        # IPv6 localhost is blocked by default even when only IPv4 is listed
++        # in disallowed_hosts
+         result = utils.validate_import_uri("http://[::1]:80/")
+-        # If ::1 is not in blacklist and no whitelist, it will pass
+-        # Administrators should add both IPv4 and IPv6 to blacklist if needed
+-        self.assertTrue(result)
++        self.assertFalse(result)
+ 
+         # Test that IPv6 can be blacklisted separately
+         self.config(disallowed_hosts=['127.0.0.1', '::1'],
+                     group='import_filtering_opts')
+         self.assertFalse(utils.validate_import_uri("http://[::1]:80/"))
+ 
++    @mock.patch("glance.common.utils.socket.getaddrinfo")
++    def test_validate_import_uri_blocks_dns_rebinding(self, mock_getaddrinfo):
++        """Hostnames resolving to restricted addresses are rejected."""
++        mock_getaddrinfo.return_value = [
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('169.254.169.254', 80))
++        ]
++        self.assertFalse(utils.validate_import_uri("http://metadata.example/"))
++
+ 
+ class S3CredentialUpdateTestCase(test_utils.BaseTestCase):
+ 
+diff --git a/glance/tests/unit/v2/test_tasks_resource.py b/glance/tests/unit/v2/test_tasks_resource.py
+index 4a4c10ae..c54b251e 100644
+--- a/glance/tests/unit/v2/test_tasks_resource.py
++++ b/glance/tests/unit/v2/test_tasks_resource.py
+@@ -16,6 +16,7 @@
+ 
+ import datetime
+ import http.client as http
++import socket
+ from unittest import mock
+ import uuid
+ 
+@@ -306,7 +307,8 @@ class TestTasksController(test_utils.BaseTestCase):
+                     mock_get_task_factory, mock_get_thread_pool,
+                     mock_getaddrinfo):
+         mock_getaddrinfo.return_value = [
+-            (None, None, None, None, ('203.0.113.1', 80))]
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('93.184.216.34', 80))]
+         # setup
+         request = unit_test_utils.get_fake_request()
+         task = {
+@@ -450,7 +452,7 @@ class TestTasksController(test_utils.BaseTestCase):
+ 
+         with mock.patch('glance.common.utils.socket.getaddrinfo',
+                         return_value=[(None, None, None, None,
+-                                       ('203.0.113.1', 80))]):
++                                       ('93.184.216.34', 80))]):
+             task = {
+                 "type": "import",
+                 "input": {
+@@ -472,7 +474,8 @@ class TestTasksController(test_utils.BaseTestCase):
+     def test_notifications_on_create(self, mock_get_task_factory,
+                                      mock_getaddrinfo):
+         mock_getaddrinfo.return_value = [
+-            (None, None, None, None, ('203.0.113.1', 80))]
++            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
++             ('93.184.216.34', 80))]
+         request = unit_test_utils.get_fake_request()
+ 
+         new_task = mock.MagicMock(type='import')
+diff --git a/releasenotes/notes/bug-2158998-a3c7d1e9f2b4a806.yaml b/releasenotes/notes/bug-2158998-a3c7d1e9f2b4a806.yaml
+new file mode 100644
+index 00000000..2f5ea2cd
+--- /dev/null
++++ b/releasenotes/notes/bug-2158998-a3c7d1e9f2b4a806.yaml
+@@ -0,0 +1,23 @@
++---
++security:
++  - |
++    Fixed a Server-Side Request Forgery (SSRF) vulnerability in the
++    ``web-download`` image import method. With the default
++    ``import_filtering_opts`` configuration, authenticated users could
++    supply URIs targeting loopback or link-local addresses (for example
++    cloud metadata at ``169.254.169.254``) and read the response through
++    the imported image data.
++
++    Glance now rejects import URIs that target loopback or link-local
++    IP addresses unless the host is explicitly listed in
++    ``allowed_hosts``. Hostnames that resolve to any of those address
++    types are also rejected. Private RFC1918 addresses are not blocked
++    by this check so private clouds can continue to import from
++    internal hosts.
++
++fixes:
++  - |
++    `Bug 2158998 <https://bugs.launchpad.net/glance/+bug/2158998>`_:
++    Block loopback and link-local destination addresses during
++    web-download URI validation to prevent SSRF against local services
++    and cloud metadata endpoints.
+-- 
+2.54.0 (Apple Git-157)
+

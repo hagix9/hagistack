@@ -14,7 +14,48 @@ known_hosts
 acceptance/evidence/*
 !acceptance/evidence/.gitkeep
 
+# Internal audit/review/evidence artifacts, work logs, Owner approvals, local
+# instructions and image-approval PDFs stay private (principally under the
+# external private archive or the local task workspace). These patterns apply
+# at any depth and across names/extensions so a renamed or moved internal record
+# cannot enter the public tree (NB-08).
+/acceptance/
+/AGENTS.md
+/AGENTS.audit.md
+/AGENTS.snapshot.md
+/PROJECT_INSTRUCTIONS.md
+**/AGENTS.audit.md
+**/AGENTS.snapshot.md
+**/PROJECT_INSTRUCTIONS.md
+*.audit.md
+*INDEPENDENT_AUDIT*
+*INDEPENDENT_RECHECK*
+*INDEPENDENT_REVIEW*
+*REVIEW_PACK*
+*REVIEW-PACK*
+*AUDIT_REPORT*
+*AUDIT_FINDINGS*
+*EVIDENCE*
+*ACCEPTANCE*
+*REMEDIATION*
+*.review-pack.txt
+hagistack-fnew1-*/
+hagistack-wpa-*/
+ubuntu-final-audit/
+ROCKY_ONLY_*.md
+UBUNTU26_04_REMAINING_WORK_INVENTORY_*.md
+.work/
+.git-review-venv/
+.claude/
+__pycache__/
+*.pyc
+*.log
+
 # Scratch and OS noise.
 *.tmp
 *.swp
 .DS_Store
+
+# Python bytecode created by local test runs.
+__pycache__/
+*.pyc

@@ -1,0 +1,37 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-cotyledon"
+origin = "pypi"
+project = "cotyledon"
+version = "2.2.0"
+release = "1"
+epoch = 1
+tarball = "cotyledon-2.2.0.tar.gz"
+sha256 = "5f9dcc4cfb8124e6550119bb4f6fbda8628bbe653804015b76c392fa5f208009"
+license = "Apache-2.0"
+summary = "Threading and signal handling for daemons"
+description = """
+Threading and signal handling for daemons.
+
+The upstream cotyledon 2.2.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+# Rocky Linux 10.3 ships setuptools 69, which does not accept the PEP 639
+# license string. The equivalent table form builds with setuptools 69 and
+# keeps the same wheel metadata; no Python source code changes.
+changelog_date = "Sat Dec 19 2026"
+changes = [
+  "pyproject.toml writes the license as the equivalent table form accepted by the Rocky Linux 10.3 Python 3.12 build toolchain (setuptools 69). The installed Python source code is unchanged.",
+]
+prep_extra = [
+  "sed -i -e 's/^license = \"Apache-2.0\"$/license = { text = \"Apache-2.0\" }/' pyproject.toml",
+  "grep -q '^license = { text = \"Apache-2.0\" }$' pyproject.toml",
+]
+
+[[package]]
+name = "python3-cotyledon"
+kind = "python"
+modules = ["cotyledon"]
+licenses = ["LICENSE"]

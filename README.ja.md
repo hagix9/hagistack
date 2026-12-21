@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-Hagistack は、**Ubuntu Server 26.04 LTS** または **Rocky Linux 10.2** に
+Hagistack は、**Ubuntu Server 26.04 LTS**、**Rocky Linux 10.3**、または保全中の前回リリース **Rocky Linux 10.2** に
 **OpenStack 2026.1（Gazpacho）** を導入するインストーラです。ディストリビューションごとに、
 素の Bash で書いたスクリプトが 1 本あります。
 
@@ -38,17 +38,14 @@ Hagistack は、**Ubuntu Server 26.04 LTS** または **Rocky Linux 10.2** に
 
 ## 対応プラットフォーム
 
-| | Ubuntu Server 26.04 LTS | Rocky Linux 10.2 |
-|---|---|---|
-| アーキテクチャ | amd64（検証済み）。arm64 は preflight を通過しますが**未検証**です | x86_64 のみ（それ以外は拒否されます） |
-| OpenStack | 2026.1 Gazpacho | 2026.1 Gazpacho |
-| パッケージの入手元 | Ubuntu 26.04 の公式アーカイブ | 固定した 2026.1 リリース tarball からビルドした RPM。`hagistack` が固定済みリリース（`rocky10.2-rpms-2026.1`）をダウンロードするか、`--rpm-source build` でホスト上でビルドします |
-| 検証 | Google Compute Engine 上の 2 ノード、2026-09-28 | Google Compute Engine 上の 2 ノード、2026-09-29 |
+| | Ubuntu Server 26.04 LTS | Rocky Linux 10.3 | Rocky Linux 10.2（前回リリース・保全） |
+|---|---|---|---|
+| アーキテクチャ | amd64（検証済み）。arm64 は preflight を通過しますが**未検証**です | x86_64 のみ（それ以外は拒否されます） | x86_64 のみ |
+| OpenStack | 2026.1 Gazpacho | 2026.1 Gazpacho | 2026.1 Gazpacho |
+| パッケージの入手元 | Ubuntu 26.04 の公式アーカイブ | `rocky10.3-rpms-2026.1` の RPM（`rpm-release.lock` が SHA-256 で固定。独自 RPM は GPG 署名なし）。セキュリティ是正と 10.2 からの `upgrade` 経路あり | 公開済み `rocky10.2-rpms-2026.1`（固定） |
+| 検証 | Google Compute Engine 上の 2 ノード、2026-09-28 | Rocky Linux 10.3 KVM VM 上の実機受入（新規 all-in-one、10.2→10.3 upgrade/resume/restore、controller+compute）、2026-12 | Google Compute Engine 上の 2 ノード、2026-09-29 |
 
-上記以外の OS バージョンは、preflight で拒否されます。
-
-例外が 1 つあります。Rocky 用スクリプトは、他の EL10 系ディストリビューション
-（RHEL、AlmaLinux、CentOS 10）では警告を出して処理を続けます。これらは未検証です。
+上記以外の OS バージョンは preflight で拒否されます。Rocky 10.3 ツリーは Rocky Linux 10.3 を受け付け、同じ 10.3 の他の EL10 系（RHEL、AlmaLinux、CentOS 10）では警告（未検証）を出します。Rocky Linux 10.2 と他のマイナーは 10.3 ツリーでは拒否され、`rocky10.2/` に残っています。
 
 ## バージョン方針
 
@@ -84,9 +81,11 @@ coding agent 向けの規則を含む方針の全文は [docs/CURRENT_GENERATION
 
 - **[Ubuntu Server 26.04 LTS →](ubuntu26.04/README.ja.md)**
   パッケージは Ubuntu の公式アーカイブから入れます。事前のビルドは不要です。
-- **[Rocky Linux 10.2 →](rocky10.2/README.ja.md)**
-  OpenStack 2026.1 の EL10 向けパッケージはほかに公開されていません。
-  `hagistack` が Hagistack の固定済み RPM リリースをダウンロードするか、ホスト上で RPM をビルドします。
+  **現状：HOLD**（未受入。ガイドを参照）。
+- **[Rocky Linux 10.3 →](rocky10.3/README.ja.md)**
+  OpenStack 2026.1（Gazpacho）。セキュリティ是正と、10.2 リリースからの明示的な `upgrade`（保守時間が必要。無停止移行は提供しません）を含みます。Hagistack 独自の RPM は GPG 署名されていません。リリースは Git チェックアウトに固定した SHA-256 で検証しますが、SHA-256 だけでは配布元の真正性は証明されません。上流パッケージの署名検証は維持しています。
+- **[Rocky Linux 10.2（前回リリース・保全） →](rocky10.2/README.ja.md)**
+  公開済み `rocky10.2-rpms-2026.1` を変更せず保持しています。
 
 ## クイックスタート
 
@@ -97,8 +96,8 @@ coding agent 向けの規則を含む方針の全文は [docs/CURRENT_GENERATION
    - provider NIC として指定する、実在するインターフェース
    - provider ネットワークの値（CIDR、ゲートウェイ、Floating IP の範囲）
 
-   Rocky の場合もほかに準備は不要です（`hagistack` が RPM を用意します。既定ではチェックアウトに固定されたリリース `rocky10.2-rpms-2026.1` を使います）。
-   代わりに `--rpm-source build`（ホスト上でビルド、数時間）か、手元のリポジトリを `--repo-url` で指定することもできます。
+   Rocky 10.2 では追加準備は不要です（チェックアウトに固定された `rocky10.2-rpms-2026.1` を利用）。
+   Rocky 10.3 では `rocky10.3-rpms-2026.1` を利用します。
 3. **preflight だけを実行します。**
    `sudo ./hagistack all-in-one --check …`
    すべての設定を検証し、最終的な設定値を表示します。何も変更しません。
@@ -250,10 +249,11 @@ Google Compute Engine 上で**検証済み**です。仮想マシンはネスト
 README.md, README.ja.md     このページ
 docs/                       Current Generation の方針（バージョン方針と coding agent 向けの規則）
 LICENSE                     Hagistack 自身のコードの MIT License（下の「ライセンス」を参照）
-ubuntu26.04/                Ubuntu Server 26.04 用インストーラ、テスト、検証記録
-acceptance/                 日付つきの受け入れ・調査の記録
-rocky10.2/                  Rocky Linux 10.2 用インストーラ、RPM ビルドツール、spec の調整ルール
+ubuntu26.04/                Ubuntu Server 26.04 用インストーラとテスト（内部証跡は非公開で保全）
+rocky10.2/                  Rocky Linux 10.2 用インストーラ、RPM ビルドツール、spec の調整ルール（保全リリース）
+rocky10.3/                  Rocky Linux 10.3：セキュリティ是正、明示的 upgrade 経路、パッケージ定義
 rocky10.2/third-party/      独自のライセンスを持つ第三者のファイル（Neutron の patch、Apache-2.0）
+rocky10.3/third-party/      上流セキュリティバックポート（Neutron、Glance、Horizon、glance_store、Apache-2.0）
 ```
 
 ## 歴史
@@ -275,13 +275,13 @@ Copyright (c) 2026 Shiro Hagihara。
 第三者のものは、それぞれのライセンスのままです。
 
 - `rocky10.2/third-party/neutron/` には、Apache License 2.0 の OpenStack Neutron の patch が 2 つあります。
+  `rocky10.3/third-party/neutron/` には同じ Neutron の patch 2 つ、`rocky10.3/third-party/{glance,horizon,glance_store}/` には固定した上流セキュリティバックポートがあり、いずれも Apache License 2.0 です（MIT License の対象外。各ディレクトリの `LICENSE`、`NOTICE.md` を参照）。
   これらは MIT License の**対象外**です。ライセンス全文、上流の帰属表示、元のコミットは
   同じディレクトリ（`LICENSE`、`NOTICE.md`）にあります。
 - `rocky10.2/third-party/licenses/` には、PyPI の sdist にライセンスファイルがない XStatic パッケージ 5 つについて、
   上流のライセンス本文（MIT）を置いています。これらはそれぞれのコンポーネントのライセンスで、Hagistack のものではありません。
   出典は同じディレクトリの `NOTICE.md` にあります。
-- `acceptance/` の記録にある上流 OpenStack のコミット ID と件名や、`ubuntu26.04/` の記録にある設定の抜粋など、
-  他のプロジェクトからの引用は、元のライセンスのままです。
+- ドキュメントにある上流 OpenStack の名称や設定の抜粋など、他のプロジェクトからの引用は、元のライセンスのままです。
 - このスクリプトが導入またはビルドするソフトウェア（OpenStack、RDO のパッケージング、Python パッケージなど）は、
   このリポジトリには含まれません。実行時に取得するもので、それぞれのライセンスに従います。
 

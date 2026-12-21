@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-bootswatch"
+origin = "pypi"
+project = "XStatic-bootswatch"
+version = "3.3.7.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-bootswatch-3.3.7.0.tar.gz"
+sha256 = "93ee5863c1ec07212fe12ae137a10708b4102720391d460f061dd3f441ba3b6e"
+license = "MIT"
+summary = "Bootswatch 3.3.7.0 (XStatic packaging standard)"
+description = """
+Bootswatch 3.3.7.0 (XStatic packaging standard).
+
+The upstream XStatic-bootswatch 3.3.7.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-bootswatch.txt", sha256 = "af0520cd61f5231a8e158cbbeb79c837f8d65d0b288c14fae8d648f9e6204ce1" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-bootswatch"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["bootswatch-common", "bootswatch-fonts"]
+licenses = ["LICENSE-xstatic-bootswatch.txt"]

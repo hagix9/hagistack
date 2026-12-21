@@ -1,0 +1,26 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-xmlschema"
+origin = "pypi"
+project = "xmlschema"
+version = "2.4.0"
+release = "1"
+epoch = 1
+tarball = "xmlschema-2.4.0.tar.gz"
+sha256 = "d74cd0c10866ac609e1ef94a5a69b018ad16e39077bc6393408b40c6babee793"
+license = "MIT"
+summary = "XML Schema validator and decoder"
+description = """
+XML Schema validator and decoder.
+
+The upstream xmlschema 2.4.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-xmlschema"
+kind = "python"
+modules = ["xmlschema"]
+bin = ["xmlschema-validate", "xmlschema-xml2json", "xmlschema-json2xml"]
+licenses = ["LICENSE"]

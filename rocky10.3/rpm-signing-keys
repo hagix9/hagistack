@@ -1,0 +1,29 @@
+# Approved RPM signing keys for Rocky Linux 10.3 (P2-R1-D).
+#
+# One key per line:   FPR SHA256 KEYFILE
+#   FPR      full 40-hex primary OpenPGP fingerprint (case-insensitive)
+#   SHA256   lower-case SHA-256 of the key file
+#   KEYFILE  path relative to this directory (no absolute path, no '..')
+#
+# EMPTY ON PURPOSE until the Owner approves a production signing key.
+# M-11 policy:
+#   * With no entry here the published-release channel refuses every RPM set
+#     (fail-closed), and HAGISTACK_REQUIRE_RPM_SIGNATURES=1 also refuses in a
+#     development-candidate tree. No fake production fingerprint or key is
+#     recorded.
+#   * The release channel comes only from the checked-out default
+#     rocky10.3/rpm-release.lock (LOCK_STATUS=published -> signatures mandatory;
+#     candidate -> development candidate, unsigned allowed by default with a
+#     warning).
+#   * TEST KEYS ARE SEPARATE FROM PRODUCTION KEYS: throwaway keys are generated
+#     only in isolated temporary directories (GNUPGHOME) by tests and are never
+#     stored in this repository or listed here. Production keys stay in this
+#     tracked file only after explicit Owner approval.
+#
+# Key rotation/revocation policy: add the new approved key entry alongside the
+# old one, sign and verify the reviewed RPM set, publish a new immutable release
+# set and pin that set in the approved transition list, then remove the old
+# key entry. A revoked/compromised key must be removed immediately and every
+# affected RPM set must be re-signed and re-released; never re-use an old tag or
+# overwrite a published set. Expired or revoked keys are refused by
+# rpm_sigcheck.py. Never commit private keys or passphrases here.

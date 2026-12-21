@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-Rickshaw"
+origin = "pypi"
+project = "XStatic-Rickshaw"
+version = "1.5.0.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-Rickshaw-1.5.0.0.tar.gz"
+sha256 = "147574228757254442700a9eea5150f14acb1224ef0612f896b663ab58406de8"
+license = "MIT"
+summary = "Rickshaw 1.5.0.0 (XStatic packaging standard)"
+description = """
+Rickshaw 1.5.0.0 (XStatic packaging standard).
+
+The upstream XStatic-Rickshaw 1.5.0.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-rickshaw.txt", sha256 = "34981a5c96a1a974a3c31e184b0eefbbc8ed759922acd0b4f243118ad0867fe5" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-Rickshaw"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-rickshaw-common"]
+licenses = ["LICENSE-xstatic-rickshaw.txt"]

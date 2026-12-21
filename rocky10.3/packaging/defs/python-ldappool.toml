@@ -1,0 +1,27 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-ldappool"
+origin = "pypi"
+project = "ldappool"
+version = "3.0.0"
+release = "1"
+epoch = 1
+tarball = "ldappool-3.0.0.tar.gz"
+sha256 = "4bb59b7d6b11407f48ee01a781267e3c8ba98d91f426806ac7208612ae087b86"
+license = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
+summary = "Connection pool for python-ldap"
+description = """
+Connection pool for python-ldap.
+
+The upstream ldappool 3.0.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-ldappool-mpl-1.1.txt", sha256 = "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469" }]
+buildrequires = ["python3dist(pbr)"]
+check = "import"
+
+[[package]]
+name = "python3-ldappool"
+kind = "python"
+modules = ["ldappool"]
+licenses = ["LICENSE-ldappool-mpl-1.1.txt"]

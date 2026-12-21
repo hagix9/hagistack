@@ -1,0 +1,30 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python3-XStatic-tv4"
+origin = "pypi"
+project = "XStatic-tv4"
+version = "1.2.7.0"
+release = "1"
+epoch = 1
+tarball = "XStatic-tv4-1.2.7.0.tar.gz"
+sha256 = "9b4c57244e914126cdda5d8bc24698189d73800203c85b1fc945a08e25c7c713"
+license = "LicenseRef-Public-Domain"
+summary = "tv4 1.2.7.0 (XStatic packaging standard)"
+description = """
+tv4 1.2.7.0 (XStatic packaging standard).
+
+The upstream XStatic-tv4 1.2.7.0 release, packaged by Hagistack.
+"""
+extra_licenses = [{ path = "third-party/licenses/LICENSE-xstatic-tv4.txt", sha256 = "3b0d3cf682febc6dd562c9ce031d9a5e87c21c55e115bfaa4a5f0e9b6990651f" }]
+check = "import"
+
+# setuptools emits a namespace .pth for the old XStatic namespace package;
+# PEP 420 namespaces need none, so it is removed (and dropped from the file list).
+install_extra = ["rm -f %{buildroot}%{python3_sitelib}/*-nspkg.pth", "sed -i '/-nspkg\\.pth$/d' %{pyproject_files}"]
+[[package]]
+name = "python3-XStatic-tv4"
+kind = "python"
+modules = ["xstatic"]
+obsoletes = ["xstatic-tv4-common"]
+licenses = ["LICENSE-xstatic-tv4.txt"]

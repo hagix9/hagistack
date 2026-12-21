@@ -1,0 +1,25 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-vine"
+origin = "pypi"
+project = "vine"
+version = "5.1.0"
+release = "1"
+epoch = 1
+tarball = "vine-5.1.0.tar.gz"
+sha256 = "8b62e981d35c41049211cf62a0a1242d8c1ee9bd15bb196ce38aefd6799e61e0"
+license = "BSD-3-Clause"
+summary = "Promise library"
+description = """
+Promise library.
+
+The upstream vine 5.1.0 release, packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-vine"
+kind = "python"
+modules = ["vine"]
+licenses = ["LICENSE"]

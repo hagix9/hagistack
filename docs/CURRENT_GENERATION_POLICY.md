@@ -128,8 +128,30 @@ Do **not**:
 - weaken the RDO non-bundling boundary;
 - update the OS and OpenStack together without a reason;
 - rewrite historical evidence (`acceptance/`, `ubuntu26.04/*EVIDENCE*` and similar
-  records) to match a new Current Generation. Those records describe the state
+  records; internal audit records removed from the public tree are retained
+  privately) to match a new Current Generation. Those records describe the state
   they were written for; add a new dated record instead.
 
 If something is unclear, do not guess and do not bump a version. Check this
 policy first, then proceed.
+
+## Public release content minimization
+
+The public repository, source archives, release assets and official site carry
+only files needed to use, build, maintain or license the product. Internal audit
+reports, acceptance/remediation evidence, development work logs, Owner approval
+records, AI instruction files and internal development-management documents are
+non-public and must not be committed to the public tree.
+
+- Keep originals in the private archive; do not merely anonymize and publish an
+  internal report when a short public summary or the maintained installer/tests
+  already convey the needed behavior.
+- Before any publication (including a private repository push), run both the
+  privacy check and a necessity review of the target files, archives, release
+  assets and site content.
+- `acceptance/` and internal evidence/audit/instruction filenames are ignored
+  as a backstop. Renaming a file, changing its extension or placing it in a
+  subdirectory does not make it publishable; review content and intended use.
+- Historical evidence already in Git history is not rewritten or removed by an
+  ordinary cleanup commit. History rewriting, force-push and tag changes need
+  explicit Owner approval.

@@ -1,0 +1,28 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-D2: built from the pinned upstream PyPI source; replaces the unsigned RDO RPM.
+[source]
+name = "python-yappi"
+origin = "pypi"
+project = "yappi"
+version = "1.6.0"
+release = "1"
+epoch = 1
+buildarch = "x86_64"
+tarball = "yappi-1.6.0.tar.gz"
+sha256 = "a9aaf72009d8c03067294151ee0470ac7a6dfa7b33baab40b198d6c1ef00430a"
+license = "MIT"
+summary = "Yet Another Python Profiler"
+description = """
+Yet Another Python Profiler.
+
+The upstream yappi 1.6.0 release, packaged by Hagistack.
+"""
+buildrequires = ["gcc"]
+check = "import"
+
+[[package]]
+name = "python3-yappi"
+kind = "python"
+modules = ["yappi", "_yappi"]
+bin = ["yappi"]
+licenses = ["LICENSE"]

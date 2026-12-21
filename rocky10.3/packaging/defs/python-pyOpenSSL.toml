@@ -1,0 +1,26 @@
+# Hagistack package definition. Facts only: pins, names, files. See ../README.md.
+# P3-E: built from the pinned upstream PyPI source. EPEL python3-pyOpenSSL
+# 26.3.0 requires cryptography < 50, which conflicts with the P3-E
+# python3-cryptography 50.0.1 security rebuild; 26.5.1 supports cryptography 51.x.
+[source]
+name = "python-pyOpenSSL"
+origin = "pypi"
+project = "pyOpenSSL"
+version = "26.5.1"
+release = "1"
+tarball = "pyopenssl-26.5.1.tar.gz"
+sha256 = "390635a570ced549027a8cad18315b2a08c6c6fa06a71d6ad0cd3bb40bb1fcaa"
+license = "Apache-2.0"
+summary = "Python wrapper module around the OpenSSL library"
+description = """
+Python wrapper module around the OpenSSL library.
+
+The upstream pyOpenSSL 26.5.1 release (compatible with cryptography 50.x), packaged by Hagistack.
+"""
+check = "import"
+
+[[package]]
+name = "python3-pyOpenSSL"
+kind = "python"
+modules = ["OpenSSL"]
+licenses = ["LICENSE"]
